@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Northern Nomads crest">
+  <defs>
+    <linearGradient id="nnd-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A4E7A"/>
+      <stop offset="1" stop-color="#152B47"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 3 58 10v22c0 14-11.5 24.5-26 29C17.5 56.5 6 46 6 32V10Z" fill="url(#nnd-bg)" stroke="#8CC7E8" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="32" cy="31" r="14" fill="none" stroke="#8CC7E8" stroke-width="1.6" opacity="0.7"/>
+  <path d="M32 14l4.6 12.4L49 31l-12.4 4.6L32 48l-4.6-12.4L15 31l12.4-4.6Z" fill="#8CC7E8"/>
+  <path d="M32 23l2.4 6.6L41 32l-6.6 2.4L32 41l-2.4-6.6L23 32l6.6-2.4Z" fill="#152B47"/>
+</svg>

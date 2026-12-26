@@ -1,0 +1,39 @@
+{
+  "name": "@krikbuzz/database",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prisma schema, client and transactional simulation persistence for Krikbuzz Live",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "prisma"
+  ],
+  "scripts": {
+    "generate": "prisma generate",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "seed": "tsx src/seed/seed.ts",
+    "reset:fixtures": "tsx src/seed/reset-fixtures.ts",
+    "seed:prod": "node dist/seed/seed.js"
+  },
+  "prisma": {
+    "seed": "tsx src/seed/seed.ts"
+  },
+  "dependencies": {
+    "@krikbuzz/cricket-engine": "workspace:*",
+    "@krikbuzz/shared": "workspace:*",
+    "@prisma/client": "^6.2.1",
+    "bcrypt": "^6.0.0",
+    "@krikbuzz/contracts": "workspace:*",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@krikbuzz/config": "workspace:*",
+    "@types/node": "^22.10.2",
+    "prisma": "^6.2.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "@types/bcrypt": "^5.0.2"
+  }
+}

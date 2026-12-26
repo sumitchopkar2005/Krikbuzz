@@ -1,0 +1,23 @@
+{
+  "name": "@krikbuzz/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zod request schemas and API response contracts for Krikbuzz Live",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "^3.24.1",
+    "@krikbuzz/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@krikbuzz/config": "workspace:*",
+    "typescript": "^5.7.2"
+  }
+}

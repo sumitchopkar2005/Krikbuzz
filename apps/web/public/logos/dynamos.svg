@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Deccan Dynamos crest">
+  <defs>
+    <linearGradient id="dcd-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7A2A50"/>
+      <stop offset="1" stop-color="#3E1228"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 3 58 10v22c0 14-11.5 24.5-26 29C17.5 56.5 6 46 6 32V10Z" fill="url(#dcd-bg)" stroke="#F4C95D" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M36 10 18 35h11l-3 19 20-27H34l2-17Z" fill="#F4C95D"/>
+  <circle cx="32" cy="46" r="3.4" fill="#F7FAFC"/>
+  <path d="M32 43.4v5.2" stroke="#3E1228" stroke-width="1.1" stroke-dasharray="1.3 1.2" stroke-linecap="round"/>
+</svg>

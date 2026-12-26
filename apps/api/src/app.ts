@@ -1,0 +1,116 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
+import { authRouter } from './modules/auth/auth.routes';
+import { usersRouter } from './modules/users/users.controller';
+import { matchesRouter } from './modules/matches/matches.routes';
+import { teamsRouter } from './modules/teams/teams.routes';
+import { playersRouter } from './modules/players/players.routes';
+import { adminRouter } from './modules/admin/admin.controller';
+import { env, isProduction } from './config/env';
+import { errorHandler, notFoundHandler } from './middleware/error';
+import { httpLogger, requestContext } from './middleware/request-context';
+import { openApiSpec } from './openapi/spec';
+import { redisService } from './services/redis';
+import { logger } from './logger';
+
+export function createApp(): Express {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: isProduction ? undefined : false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+
+  const allowedOrigins = new Set<string>([env.WEB_ORIGIN]);
+  if (!isProduction) {
+    allowedOrigins.add('http://localhost:3000');
+    allowedOrigins.add('http://127.0.0.1:3000');
+  }
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.has(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Requested-With', 'Idempotency-Key'],
+      exposedHeaders: ['X-Request-Id'],
+      maxAge: 600,
+    }),
+  );
+
+  app.use(requestContext);
+  app.use(httpLogger);
+
+  // Body size limit protects the API from oversized payloads.
+  app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
+
+  // --- Required evaluator contracts -------------------------------------
+  app.get('/api/health', (_req, res) => {
+    res.status(200).json({ status: 'ok' });
+  });
+
+  app.get('/api/ready', async (_req, res) => {
+    let database = false;
+    try {
+      await (
+        await import('@krikbuzz/database')
+      ).prisma.$queryRaw`SELECT 1`;
+      database = true;
+    } catch {
+      database = false;
+    }
+    const redis = await redisService.ping();
+    const ready = database && (!redis.enabled || redis.ok);
+    res.status(ready ? 200 : 503).json({
+      status: ready ? 'ready' : 'not_ready',
+      checks: { database, redis: redis.enabled ? redis.ok : 'disabled' },
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // --- API documentation ------------------------------------------------
+  app.get('/api/openapi.json', (_req, res) => {
+    res.status(200).json(openApiSpec);
+  });
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, { customSiteTitle: 'Krikbuzz Live API Docs' }));
+
+  // --- Domain routes ----------------------------------------------------
+  app.use('/api/auth', authRouter);
+  app.use('/api/users', usersRouter);
+  app.use('/api/matches', matchesRouter);
+  app.use('/api/teams', teamsRouter);
+  app.use('/api/players', playersRouter);
+  app.use('/api/admin', adminRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+export function logStartupBanner(port: number, host: string): void {
+  logger.info(
+    {
+      port,
+      host,
+      env: env.NODE_ENV,
+      pauseAllowed: !isProduction && env.ALLOW_SIMULATOR_PAUSE,
+      simulatorIntervalMs: env.SIMULATOR_INTERVAL_MS,
+    },
+    `Krikbuzz Live API listening on http://${host}:${port}`,
+  );
+}

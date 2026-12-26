@@ -1,0 +1,19 @@
+{
+  "name": "@krikbuzz/shared",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Framework-free helpers shared by the API, simulator and web app",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@krikbuzz/config": "workspace:*",
+    "typescript": "^5.7.2"
+  }
+}
