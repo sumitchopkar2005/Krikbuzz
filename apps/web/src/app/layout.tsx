@@ -32,6 +32,7 @@ export const metadata: Metadata = {
     'Krikbuzz Live is a real-time cricket match centre with a live simulated T20, full scorecards, deterministic ball-by-ball commentary and match statistics.',
   applicationName: 'Krikbuzz Live',
   icons: { icon: '/favicon.svg' },
+  manifest: '/manifest.json',
 };
 
 export const viewport: Viewport = {
@@ -60,6 +61,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </main>
           <SiteFooter />
         </Providers>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}`,
+          }}
+        />
       </body>
     </html>
   );

@@ -71,15 +71,13 @@ services:
         condition: service_healthy
     restart: 'no'
 
-  api:
+  api-1:
     build:
       context: .
       dockerfile: infrastructure/docker/api.Dockerfile
-    container_name: krikbuzz-api
+    container_name: krikbuzz-api-1
     environment:
       <<: *app-env
-    ports:
-      - '${API_PORT:-4000}:4000'
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,6 +85,32 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+
+  api-2:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    container_name: krikbuzz-api-2
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: krikbuzz-nginx
+    volumes:
+      - ./infrastructure/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - '${API_PORT:-4000}:80'
+    depends_on:
+      - api-1
+      - api-2
     healthcheck:
       test:
         [
@@ -132,8 +156,8 @@ services:
     ports:
       - '${WEB_PORT:-3000}:3000'
     depends_on:
-      api:
-        condition: service_healthy
+      nginx:
+        condition: service_started
     healthcheck:
       test:
         [

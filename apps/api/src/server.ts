@@ -3,6 +3,8 @@ import { logger } from './logger';
 import { createApp, logStartupBanner } from './app';
 import { redisService } from './services/redis';
 import { disconnectDatabase, prisma } from '@krikbuzz/database';
+import { attachWebSocketServer } from './realtime/ws-server';
+import { startMatchSubscriber } from './realtime/match-subscriber';
 
 async function main(): Promise<void> {
   if (isProduction && env.JWT_SECRET === DEV_JWT_SECRET_PLACEHOLDER) {
@@ -16,6 +18,9 @@ async function main(): Promise<void> {
   const server = app.listen(env.API_PORT, env.HOST, () => {
     logStartupBanner(env.API_PORT, env.HOST);
   });
+
+  attachWebSocketServer(server);
+  void startMatchSubscriber();
 
   // Bound resource usage so a traffic burst degrades gracefully instead of
   // exhausting memory or file descriptors.

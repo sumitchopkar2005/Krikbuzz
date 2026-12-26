@@ -128,6 +128,18 @@ class RedisService {
     }
   }
 
+  async incr(key: string, ttlSeconds: number): Promise<number | null> {
+    const client = this.readyClient();
+    if (!client) return null;
+    try {
+      const val = await client.incr(key);
+      if (val === 1) await client.expire(key, ttlSeconds);
+      return val;
+    } catch {
+      return null;
+    }
+  }
+
   async getJson<T>(key: string): Promise<T | null> {
     const client = this.readyClient();
     if (!client) return null;

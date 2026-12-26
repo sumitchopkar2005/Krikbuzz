@@ -29,6 +29,8 @@ import type {
   PlayerDto,
 } from '@krikbuzz/contracts';
 import { publishSimulationEvent } from '../../services/event-publisher';
+import { settleOver } from '../predictions/predictions.controller';
+import { logger } from '../../logger';
 import { resolveCycle, resolveMatch } from '../../services/match-lookup';
 import {
   toBallDto,
@@ -592,5 +594,13 @@ export async function simulateMatch(identifier: string, idempotencyKey?: string)
     idempotencyKey,
     publish: (event: SimulationEventPayload) => publishSimulationEvent(event),
   });
+  // Settle predictions for a completed over (best-effort, idempotent).
+  try {
+    if (result.ball.ballInOver === 6 || result.result) {
+      await settleOver(result.matchId, result.cycleId, result.ball.innings, result.ball.over);
+    }
+  } catch (err) {
+    logger?.warn?.({ err }, 'Prediction settlement failed');
+  }
   return result;
 }

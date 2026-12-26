@@ -10,6 +10,9 @@ const TABS = [
   { segment: '/commentary', label: 'Commentary' },
   { segment: '/stats', label: 'Statistics' },
   { segment: '/info', label: 'Match info' },
+  { segment: '/predictions', label: 'Predictions' },
+  { segment: '/chat', label: 'Chat' },
+  { segment: '/ask', label: 'Ask AI' },
 ] as const;
 
 export function MatchTabs({ matchId }: { matchId: string }) {

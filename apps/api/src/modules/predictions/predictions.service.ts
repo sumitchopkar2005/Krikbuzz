@@ -1,0 +1,157 @@
+import { prisma } from '@krikbuzz/database';
+import { DomainError } from '@krikbuzz/database';
+import { redisService } from '../../services/redis';
+
+const BUCKETS = ['0-5', '6-10', '11+'] as const;
+type Bucket = (typeof BUCKETS)[number];
+
+function bucketToEnum(b: Bucket): 'BUCKET_0_5' | 'BUCKET_6_10' | 'BUCKET_11_PLUS' {
+  if (b === '0-5') return 'BUCKET_0_5';
+  if (b === '6-10') return 'BUCKET_6_10';
+  return 'BUCKET_11_PLUS';
+}
+function enumToBucket(e: string): Bucket {
+  if (e === 'BUCKET_0_5') return '0-5';
+  if (e === 'BUCKET_6_10') return '6-10';
+  return '11+';
+}
+
+function actualBucket(runs: number): Bucket {
+  if (runs <= 5) return '0-5';
+  if (runs <= 10) return '6-10';
+  return '11+';
+}
+
+function adjacent(a: Bucket, b: Bucket): boolean {
+  const order = ['0-5', '6-10', '11+'];
+  return Math.abs(order.indexOf(a) - order.indexOf(b)) === 1;
+}
+
+function pointsFor(pred: Bucket, actual: Bucket): number {
+  if (pred === actual) return 10;
+  if (adjacent(pred, actual)) return 3;
+  return 0;
+}
+
+async function resolveMatch(identifier: string) {
+  const m = await prisma.match.findFirst({ where: { OR: [{ publicId: identifier }, { id: identifier }] } });
+  if (!m) throw new DomainError('MATCH_NOT_FOUND', 'Match not found', 404);
+  return m;
+}
+
+export async function submitPrediction(matchId: string, userId: string, innings: number, over: number, bucket: Bucket) {
+  const match = await resolveMatch(matchId);
+  const cycle = await prisma.matchCycle.findFirst({ where: { matchId: match.id, status: 'LIVE' }, orderBy: { cycleNumber: 'desc' } });
+  if (!cycle) throw new DomainError('NO_LIVE_CYCLE', 'No live cycle', 409);
+  const state = cycle.state as any;
+  const inningsState = state.innings?.[innings - 1];
+  if (!inningsState || inningsState.status !== 'IN_PROGRESS') {
+    throw new DomainError('INNINGS_NOT_ACTIVE', 'Innings not active', 409);
+  }
+  const legalBalls = inningsState.legalBalls ?? 0;
+  // determine if over is open
+  let openOver: number;
+  if (legalBalls % 6 === 0) {
+    openOver = Math.floor(legalBalls / 6) + 1;
+  } else {
+    openOver = Math.floor(legalBalls / 6) + 2;
+  }
+  // ensure over not beyond innings
+  const maxOvers = match.oversPerInnings;
+  if (openOver > maxOvers) throw new DomainError('NO_OPEN_OVER', 'No open over', 409);
+  if (over !== openOver) {
+    throw new DomainError('INVALID_OVER', `Predictions only accepted for over ${openOver}`, 409);
+  }
+  // check if over already has a delivery (locked) - if legalBalls already in that over
+  const overStartLegal = (over - 1) * 6;
+  if (legalBalls > overStartLegal) {
+    throw new DomainError('OVER_LOCKED', 'Over already started', 409);
+  }
+
+  // unique constraint handles duplicate
+  try {
+    const pred = await prisma.prediction.create({
+      data: {
+        matchId: match.id,
+        cycleId: cycle.id,
+        userId,
+        innings,
+        over,
+        bucket: bucketToEnum(bucket),
+        status: 'PENDING',
+      },
+    });
+    return { predictionId: pred.id, matchId: match.publicId, cycleId: cycle.id, innings, over, bucket, status: 'accepted' };
+  } catch (e: any) {
+    if (e?.code === 'P2002') throw new DomainError('DUPLICATE_PREDICTION', 'Already predicted this over', 409);
+    throw e;
+  }
+}
+
+export async function settleOver(matchId: string, cycleId: string, innings: number, over: number) {
+  // compute actual runs in that over from balls
+  const balls = await prisma.ball.findMany({
+    where: { cycleId, inningsNumber: innings, over },
+    orderBy: { seq: 'asc' },
+  });
+  if (balls.length === 0) return;
+  // over complete if 6 legal balls or innings ended - we settle when called
+  const actualRuns = balls.reduce((s, b) => s + (b.totalRuns || 0), 0);
+  const actual = actualBucket(actualRuns);
+  const preds = await prisma.prediction.findMany({
+    where: { cycleId, innings, over, status: { in: ['PENDING', 'LOCKED'] } },
+  });
+  for (const p of preds) {
+    const pts = pointsFor(enumToBucket(p.bucket), actual);
+    await prisma.prediction.update({
+      where: { id: p.id },
+      data: { status: 'SETTLED', points: pts, actualRuns, actualBucket: bucketToEnum(actual) as any, settledAt: new Date() },
+    });
+  }
+  // broadcast leaderboard update
+  await redisService.publish(`krikbuzz:events:match:${matchId}`, { type: 'leaderboard.updated', matchId });
+}
+
+export async function getLeaderboard(matchId: string, cycleId?: string) {
+  const match = await resolveMatch(matchId);
+  const cycle = cycleId
+    ? await prisma.matchCycle.findFirst({ where: { id: cycleId } })
+    : await prisma.matchCycle.findFirst({ where: { matchId: match.id }, orderBy: { cycleNumber: 'desc' } });
+  if (!cycle) return { entries: [], total: 0 };
+  // aggregate per user
+  const preds = await prisma.prediction.findMany({ where: { cycleId: cycle.id, status: 'SETTLED' } });
+  const map = new Map<string, { userId: string; points: number; correct: number; total: number; streak: number }>();
+  for (const p of preds) {
+    const e = map.get(p.userId) || { userId: p.userId, points: 0, correct: 0, total: 0, streak: 0 };
+    e.points += p.points;
+    e.total += 1;
+    if (p.points === 10) e.correct += 1;
+    map.set(p.userId, e);
+  }
+  const userIds = [...map.keys()];
+  const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : [];
+  const nameMap = new Map(users.map((u) => [u.id, u.name]));
+  const entries = [...map.values()]
+    .map((e) => ({
+      userId: e.userId,
+      displayName: nameMap.get(e.userId) || 'Fan',
+      totalPoints: e.points,
+      correct: e.correct,
+      total: e.total,
+      accuracy: e.total > 0 ? Math.round((e.correct / e.total) * 100) : 0,
+    }))
+    .sort((a, b) => b.totalPoints - a.totalPoints || b.correct - a.correct || a.displayName.localeCompare(b.displayName))
+    .map((e, i) => ({ rank: i + 1, ...e }));
+  return { matchId: match.publicId, cycleId: cycle.id, entries };
+}
+
+export async function getUserPredictionStats(matchId: string, userId: string) {
+  const match = await resolveMatch(matchId);
+  const cycle = await prisma.matchCycle.findFirst({ where: { matchId: match.id }, orderBy: { cycleNumber: 'desc' } });
+  if (!cycle) return { points: 0, correct: 0, total: 0, accuracy: 0, currentStreak: 0 };
+  const preds = await prisma.prediction.findMany({ where: { cycleId: cycle.id, userId } });
+  const points = preds.reduce((s, p) => s + p.points, 0);
+  const correct = preds.filter((p) => p.points === 10).length;
+  const total = preds.length;
+  return { points, correct, total, accuracy: total > 0 ? Math.round((correct / total) * 100) : 0 };
+}

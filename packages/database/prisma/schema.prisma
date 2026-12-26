@@ -119,6 +119,11 @@ model User {
   preferences     UserPreference?
   refreshSessions RefreshSession[]
   auditLogs       AuditLog[]
+  predictions     Prediction[]
+  chatMessages    ChatMessage[]
+  aiConversations AIConversation[]
+  pushSubscriptions PushSubscription[]
+  notificationPreference NotificationPreference?
 
   @@index([role])
 }
@@ -293,6 +298,10 @@ model Match {
   balls               Ball[]
   events              MatchEvent[]
   snapshots           MatchSnapshot[]
+  predictions         Prediction[]
+  chatMessages        ChatMessage[]
+  aiCommentaries      AICommentary[]
+  aiInningsSummaries  AIInningsSummary[]
 
   @@index([status, scheduledStart])
   @@index([homeTeamId])
@@ -337,6 +346,9 @@ model MatchCycle {
   snapshots        MatchSnapshot[]
   battingStats     BattingStatistics[]
   bowlingStats     BowlingStatistics[]
+  predictions      Prediction[]
+  aiCommentaries   AICommentary[]
+  aiInningsSummaries AIInningsSummary[]
 
   @@unique([matchId, cycleNumber])
   @@index([matchId, status])
@@ -603,4 +615,156 @@ model SimulatorHeartbeat {
   lastTickAt DateTime
   startedAt  DateTime
   updatedAt  DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2/3: Predictions
+// ---------------------------------------------------------------------------
+
+enum PredictionBucket {
+  BUCKET_0_5
+  BUCKET_6_10
+  BUCKET_11_PLUS
+}
+
+enum PredictionStatus {
+  PENDING
+  LOCKED
+  SETTLED
+  CANCELLED
+}
+
+model Prediction {
+  id          String           @id @default(cuid())
+  matchId     String
+  match       Match            @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  cycleId     String
+  cycle       MatchCycle       @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  innings     Int
+  over        Int
+  bucket      PredictionBucket
+  status      PredictionStatus @default(PENDING)
+  points      Int              @default(0)
+  actualRuns  Int?
+  actualBucket PredictionBucket?
+  settledAt   DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([cycleId, userId, innings, over])
+  @@index([matchId, cycleId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2/3: Fan chat
+// ---------------------------------------------------------------------------
+
+model ChatMessage {
+  id          String   @id @default(cuid())
+  matchId     String
+  match       Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text        String
+  moderated   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([matchId, createdAt])
+}
+
+model ChatReport {
+  id          String   @id @default(cuid())
+  messageId   String
+  reporterId  String
+  reason      String?
+  createdAt   DateTime @default(now())
+  @@index([messageId])
+}
+
+model UserMute {
+  id        String   @id @default(cuid())
+  userId    String
+  matchId   String?
+  mutedUntil DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2/3: AI
+// ---------------------------------------------------------------------------
+
+model AICommentary {
+  id        String   @id @default(cuid())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  cycleId   String
+  cycle     MatchCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  seq       Int
+  text      String
+  source    String   @default("ai")
+  createdAt DateTime @default(now())
+  @@unique([matchId, seq])
+  @@index([matchId, seq])
+}
+
+model AIInningsSummary {
+  id        String   @id @default(cuid())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  cycleId   String
+  cycle     MatchCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  innings   Int
+  highlights Json
+  createdAt DateTime @default(now())
+  @@unique([cycleId, innings])
+}
+
+model AIConversation {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matchId   String?
+  createdAt DateTime @default(now())
+  messages  AIConversationMessage[]
+}
+
+model AIConversationMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String
+  content        String
+  createdAt      DateTime @default(now())
+  @@index([conversationId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2/3: Push notifications
+// ---------------------------------------------------------------------------
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh   String
+  auth      String
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model NotificationPreference {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wickets   Boolean  @default(true)
+  inningsEnd Boolean @default(true)
+  matchResult Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

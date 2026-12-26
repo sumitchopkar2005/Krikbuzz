@@ -472,4 +472,35 @@ export async function deletePlayer(id: string, actor: AuditActor): Promise<void>
   });
 }
 
+export async function getAnalytics() {
+  const [predictions, settled, chatMessages, aiCommentary, users, matches, cycles] = await Promise.all([
+    prisma.prediction.count(),
+    prisma.prediction.findMany({ where: { status: 'SETTLED' }, select: { points: true, userId: true } }),
+    prisma.chatMessage.count(),
+    prisma.aICommentary.count(),
+    prisma.user.count(),
+    prisma.match.count(),
+    prisma.matchCycle.count(),
+  ]);
+  const totalPoints = settled.reduce((s, p) => s + p.points, 0);
+  const correct = settled.filter((p) => p.points === 10).length;
+  const activePredictors = new Set(settled.map((p) => p.userId)).size;
+  return {
+    users,
+    matches,
+    cycles,
+    predictions: { total: predictions, settled: settled.length, correct, accuracy: settled.length ? Math.round((correct / settled.length) * 100) : 0, activePredictors, totalPoints },
+    chatMessages,
+    aiCommentary,
+  };
+}
+
+export async function listChatReports() {
+  const reports = await prisma.chatReport.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
+  const messageIds = [...new Set(reports.map((r) => r.messageId))];
+  const messages = messageIds.length ? await prisma.chatMessage.findMany({ where: { id: { in: messageIds } } }) : [];
+  const map = new Map(messages.map((m) => [m.id, m]));
+  return { reports: reports.map((r) => ({ ...r, message: map.get(r.messageId) ?? null })) };
+}
+
 export type { Team };

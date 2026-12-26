@@ -12,6 +12,7 @@ import { asyncHandler } from '../../utils/async-handler';
 import { authenticate, requireRole } from '../../middleware/auth';
 import { bodyOf, paramsOf, queryOf, validate } from '../../middleware/validate';
 import * as adminService from './admin.service';
+import { getWsMetrics } from '../../realtime/ws-server';
 
 const pauseBodySchema = z
   .object({ reason: z.string().trim().max(200).optional() })
@@ -65,6 +66,27 @@ adminRouter.get(
   '/system/health',
   asyncHandler(async (_req, res) => {
     res.status(200).json(await adminService.getSystemHealth());
+  }),
+);
+
+adminRouter.get(
+  '/ws/metrics',
+  asyncHandler(async (_req, res) => {
+    res.status(200).json(getWsMetrics());
+  }),
+);
+
+adminRouter.get(
+  '/analytics',
+  asyncHandler(async (_req, res) => {
+    res.status(200).json(await adminService.getAnalytics());
+  }),
+);
+
+adminRouter.get(
+  '/chat/reports',
+  asyncHandler(async (_req, res) => {
+    res.status(200).json(await adminService.listChatReports());
   }),
 );
 
