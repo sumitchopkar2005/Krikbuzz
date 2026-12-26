@@ -64,6 +64,16 @@ services:
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@12345}
       SEED_FAN_EMAIL: ${SEED_FAN_EMAIL:-fan@krikbuzz.test}
       SEED_FAN_PASSWORD: ${SEED_FAN_PASSWORD:-Fan@12345}
+      AI_PROVIDER: ${AI_PROVIDER:-groq}
+      AI_API_KEY: ${AI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-llama-3.1-8b-instant}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-8000}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@krikbuzz.test}
     depends_on:
       postgres:
         condition: service_healthy
@@ -128,6 +138,22 @@ services:
       context: .
       dockerfile: infrastructure/docker/simulator.Dockerfile
     container_name: krikbuzz-simulator
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/worker.Dockerfile
+    container_name: krikbuzz-worker
     environment:
       <<: *app-env
     depends_on:

@@ -2,8 +2,7 @@ import { prisma } from '@krikbuzz/database';
 import { DomainError } from '@krikbuzz/database';
 import { redisService } from '../../services/redis';
 
-const BUCKETS = ['0-5', '6-10', '11+'] as const;
-type Bucket = (typeof BUCKETS)[number];
+type Bucket = '0-5' | '6-10' | '11+';
 
 function bucketToEnum(b: Bucket): 'BUCKET_0_5' | 'BUCKET_6_10' | 'BUCKET_11_PLUS' {
   if (b === '0-5') return 'BUCKET_0_5';
@@ -103,8 +102,8 @@ export async function settleOver(matchId: string, cycleId: string, innings: numb
   });
   for (const p of preds) {
     const pts = pointsFor(enumToBucket(p.bucket), actual);
-    await prisma.prediction.update({
-      where: { id: p.id },
+    await prisma.prediction.updateMany({
+      where: { id: p.id, status: { in: ['PENDING', 'LOCKED'] } },
       data: { status: 'SETTLED', points: pts, actualRuns, actualBucket: bucketToEnum(actual) as any, settledAt: new Date() },
     });
   }
@@ -148,10 +147,47 @@ export async function getLeaderboard(matchId: string, cycleId?: string) {
 export async function getUserPredictionStats(matchId: string, userId: string) {
   const match = await resolveMatch(matchId);
   const cycle = await prisma.matchCycle.findFirst({ where: { matchId: match.id }, orderBy: { cycleNumber: 'desc' } });
-  if (!cycle) return { points: 0, correct: 0, total: 0, accuracy: 0, currentStreak: 0 };
-  const preds = await prisma.prediction.findMany({ where: { cycleId: cycle.id, userId } });
+  if (!cycle) return { points: 0, correct: 0, total: 0, settled: 0, accuracy: 0, currentStreak: 0, rank: null, history: [] };
+  const preds = await prisma.prediction.findMany({
+    where: { cycleId: cycle.id, userId },
+    orderBy: [{ innings: 'asc' }, { over: 'asc' }],
+  });
   const points = preds.reduce((s, p) => s + p.points, 0);
-  const correct = preds.filter((p) => p.points === 10).length;
+  const settled = preds.filter((p) => p.status === 'SETTLED');
+  const correct = settled.filter((p) => p.points === 10).length;
   const total = preds.length;
-  return { points, correct, total, accuracy: total > 0 ? Math.round((correct / total) * 100) : 0 };
+  let currentStreak = 0;
+  for (let i = settled.length - 1; i >= 0; i -= 1) {
+    if (settled[i]!.points === 10) currentStreak += 1;
+    else break;
+  }
+  // Current ranking from the same aggregation used by the leaderboard.
+  let rank: number | null = null;
+  try {
+    const board = await getLeaderboard(matchId, cycle.id);
+    const entry = (board.entries as any[]).find((e) => e.userId === userId);
+    rank = entry ? entry.rank : null;
+  } catch {
+    rank = null;
+  }
+  const history = preds.map((p) => ({
+    id: p.id,
+    innings: p.innings,
+    over: p.over,
+    bucket: enumToBucket(p.bucket),
+    status: p.status,
+    points: p.points,
+    actualRuns: p.actualRuns,
+    actualBucket: p.actualBucket ? enumToBucket(p.actualBucket) : null,
+  }));
+  return {
+    points,
+    correct,
+    total,
+    settled: settled.length,
+    accuracy: settled.length > 0 ? Math.round((correct / settled.length) * 100) : 0,
+    currentStreak,
+    rank,
+    history,
+  };
 }

@@ -22,13 +22,14 @@ COPY packages/database/package.json packages/database/
 COPY apps/api/package.json apps/api/
 COPY apps/simulator/package.json apps/simulator/
 COPY apps/web/package.json apps/web/
+COPY apps/worker/package.json apps/worker/
 COPY packages/database/prisma packages/database/prisma
 
 RUN pnpm install --frozen-lockfile
 
 COPY . .
 
-RUN pnpm build:packages && pnpm --filter @krikbuzz/api build
+RUN pnpm build:packages && pnpm --filter @krikbuzz/api build && pnpm --filter @krikbuzz/worker build
 
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0

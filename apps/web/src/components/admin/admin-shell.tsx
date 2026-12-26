@@ -13,6 +13,7 @@ const SECTIONS = [
   { href: '/admin/players', label: 'Players' },
   { href: '/admin/simulator', label: 'Simulator' },
   { href: '/admin/system', label: 'System health' },
+  { href: '/admin/monitoring', label: 'AI & monitoring' },
   { href: '/admin/audit-logs', label: 'Audit logs' },
 ] as const;
 

@@ -14,6 +14,7 @@ import { logout } from '@/lib/auth-actions';
 import { apiFetch, errorMessage } from '@/lib/api';
 import { useTeamsQuery } from '@/lib/api-hooks';
 import { useAuthStore } from '@/lib/auth-store';
+import { PushSettingsCard } from '@/components/settings/push-settings-card';
 import { cn } from '@/lib/utils';
 
 type ThemeValue = PreferencesDto['theme'];
@@ -269,6 +270,7 @@ export function SettingsView() {
         </div>
 
         <div className="space-y-4">
+          <PushSettingsCard />
           <Card>
             <CardHeader>
               <CardTitle>Session</CardTitle>

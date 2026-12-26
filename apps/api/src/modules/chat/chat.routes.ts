@@ -5,6 +5,7 @@ import { asyncHandler } from '../../utils/async-handler';
 import * as svc from './chat.service';
 
 const sendSchema = z.object({ text: z.string().min(1).max(500) });
+const restrictionSchema = z.object({ minutes: z.number().int().min(1).max(43_200).default(60), reason: z.string().max(200).optional() });
 
 export const chatRouter = Router();
 
@@ -50,5 +51,45 @@ chatRouter.delete(
     const userId = (req as any).user.id;
     const result = await svc.removeMessage(messageId, userId);
     res.status(200).json(result);
+  }),
+);
+
+chatRouter.post(
+  '/:id/chat/users/:userId/mute',
+  authenticate,
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const body = restrictionSchema.parse(req.body);
+    const result = await svc.muteUser((req as any).user.id, req.params.id, req.params.userId, body.minutes, body.reason);
+    res.status(201).json(result);
+  }),
+);
+
+chatRouter.post(
+  '/:id/chat/users/:userId/suspend',
+  authenticate,
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const body = restrictionSchema.parse(req.body);
+    const result = await svc.suspendUser((req as any).user.id, req.params.userId, body.minutes, body.reason);
+    res.status(201).json(result);
+  }),
+);
+
+chatRouter.post(
+  '/:id/chat/users/:userId/unmute',
+  authenticate,
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await svc.liftRestriction((req as any).user.id, req.params.userId, 'unmute'));
+  }),
+);
+
+chatRouter.post(
+  '/:id/chat/users/:userId/unsuspend',
+  authenticate,
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    res.status(200).json(await svc.liftRestriction((req as any).user.id, req.params.userId, 'unsuspend'));
   }),
 );

@@ -91,6 +91,13 @@ adminRouter.get(
 );
 
 adminRouter.get(
+  '/ai/metrics',
+  asyncHandler(async (_req, res) => {
+    res.status(200).json(await adminService.getAiMetrics());
+  }),
+);
+
+adminRouter.get(
   '/audit-logs',
   validate({ query: auditLogQuerySchema }),
   asyncHandler(async (req, res) => {

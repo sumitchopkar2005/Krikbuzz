@@ -5,8 +5,50 @@ import { generateCommentary } from '../services/ai';
 import { matchEventChannel } from '../services/event-publisher';
 import { settleOver } from '../modules/predictions/predictions.controller';
 import { notifyWicket } from '../modules/push/push.service';
+import { enqueueCommentary, enqueueSummary } from '../services/ai-queue';
 
 let started = false;
+
+async function inlineCommentary(publicId: string, internalMatchId: string, cycleId: string, seq: number, ball: any): Promise<void> {
+  const existing = await prisma.aICommentary.findUnique({
+    where: { matchId_seq: { matchId: internalMatchId, seq } },
+  }).catch(() => null);
+  if (existing) return;
+  const text = await generateCommentary(ball);
+  const source = process.env.AI_API_KEY || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY ? 'ai' : 'fallback';
+  await prisma.aICommentary.create({
+    data: { matchId: internalMatchId, cycleId, seq, text, source },
+  }).catch(() => undefined);
+  await redisService.publish(matchEventChannel(publicId), {
+    type: 'commentary.created',
+    matchId: publicId,
+    seq,
+    text,
+    source,
+  });
+}
+
+async function maybeEnqueueSummaries(publicId: string, internalMatchId: string, cycleId: string, matchRow: { id: string } | null): Promise<void> {
+  if (!matchRow) return;
+  const cycle = await prisma.matchCycle.findUnique({ where: { id: cycleId }, select: { id: true } }).catch(() => null);
+  if (!cycle) return;
+  const inningsRows = await prisma.innings.findMany({
+    where: { cycleId },
+    select: { inningsNumber: true, status: true },
+  });
+  for (const innings of inningsRows) {
+    if (innings.status !== 'COMPLETED') continue;
+    const existing = await prisma.aIInningsSummary.findUnique({
+      where: { cycleId_innings: { cycleId, innings: innings.inningsNumber } },
+    }).catch(() => null);
+    if (!existing) {
+      const queued = await enqueueSummary(publicId, internalMatchId, cycleId, innings.inningsNumber);
+      if (!queued) {
+        logger.info({ matchId: publicId, innings: innings.inningsNumber }, 'Summary queue unavailable; completion recorded');
+      }
+    }
+  }
+}
 
 export async function startMatchSubscriber(): Promise<void> {
   if (started) return;
@@ -23,36 +65,37 @@ export async function startMatchSubscriber(): Promise<void> {
       try { evt = JSON.parse(message); } catch { return; }
       if (evt.type !== 'ball.created' || !evt.ball || !evt.seq) return;
       const publicId = evt.matchId || matchId;
-      const matchRow = await prisma.match.findFirst({ where: { OR: [{ publicId }, { id: publicId }] }, select: { id: true } });
+      const matchRow = await prisma.match.findFirst({
+        where: { OR: [{ publicId }, { id: publicId }] },
+        select: { id: true },
+      });
       const internalMatchId = matchRow?.id || publicId;
-      // idempotent commentary
+
+      // Durable, idempotent commentary job. Live ball broadcast already happened.
       try {
-        const existing = await prisma.aICommentary.findUnique({ where: { matchId_seq: { matchId: internalMatchId, seq: evt.seq } } }).catch(() => null);
+        const existing = await prisma.aICommentary.findUnique({
+          where: { matchId_seq: { matchId: internalMatchId, seq: evt.seq } },
+        }).catch(() => null);
         if (!existing) {
-          const text = await generateCommentary(evt.ball);
-          await prisma.aICommentary.create({
-            data: { matchId: internalMatchId, cycleId: evt.cycleId, seq: evt.seq, text, source: process.env.AI_API_KEY ? 'ai' : 'fallback' },
-          }).catch(() => undefined);
-          // publish commentary event
-          await redisService.publish(matchEventChannel(publicId), {
-            type: 'commentary.created',
-            matchId: publicId,
-            seq: evt.seq,
-            text,
-          });
+          const queued = await enqueueCommentary(publicId, internalMatchId, evt.cycleId, evt.seq);
+          if (!queued) await inlineCommentary(publicId, internalMatchId, evt.cycleId, evt.seq, evt.ball);
         }
       } catch (e) {
-        logger.warn({ err: (e as Error).message }, 'commentary generation failed');
+        logger.warn({ err: (e as Error).message }, 'commentary scheduling failed');
       }
-      // push notification on wicket (committed ball only)
+
+      // Push notification on wicket (committed ball only, deduplicated across instances).
       try {
         if (evt.ball.isWicket) {
-          await notifyWicket(evt.ball, publicId);
+          const key = `push:wicket:${publicId}:${evt.seq}`;
+          const acquired = await redisService.setIfAbsent(key, 3600);
+          if (acquired) await notifyWicket(evt.ball, publicId);
         }
       } catch (e) {
         logger.warn({ err: (e as Error).message }, 'wicket push failed');
       }
-      // settle predictions if over completed
+
+      // Settle predictions when an over completes (idempotent).
       try {
         if (evt.ball.ballInOver === 6) {
           await settleOver(publicId, evt.cycleId, evt.ball.innings, evt.ball.over);
@@ -60,8 +103,13 @@ export async function startMatchSubscriber(): Promise<void> {
       } catch (e) {
         logger.warn({ err: (e as Error).message }, 'settlement via subscriber failed');
       }
-      // innings summary if match completed or innings ended
-      // (left as best-effort; implemented in AI module separately if time)
+
+      // Durable innings summary job when a committed innings is complete.
+      try {
+        await maybeEnqueueSummaries(publicId, internalMatchId, evt.cycleId, matchRow);
+      } catch (e) {
+        logger.warn({ err: (e as Error).message }, 'summary scheduling failed');
+      }
     });
     logger.info('Match subscriber started');
   } catch (e) {

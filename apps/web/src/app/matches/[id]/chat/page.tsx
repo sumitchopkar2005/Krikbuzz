@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
+import { subscribeToMatch } from '@/lib/ws-client';
 
 export default function ChatPage() {
   const params = useParams<{ id: string }>();
@@ -24,7 +25,18 @@ export default function ChatPage() {
     } catch (e: any) { setError(e?.message ?? 'Failed'); }
   }, [id]);
 
-  React.useEffect(() => { void load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
+  React.useEffect(() => {
+    void load();
+    const unsubscribe = subscribeToMatch(id, (event) => {
+      if (event.type === 'chat' && event.messageId) {
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === event.messageId)) return prev;
+          return [...prev, { id: event.messageId, userId: event.userId, displayName: event.displayName, text: event.text, timestamp: event.timestamp }];
+        });
+      }
+    });
+    return unsubscribe;
+  }, [id, load]);
 
   async function send() {
     if (!text.trim()) return;

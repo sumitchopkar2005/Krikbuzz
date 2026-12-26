@@ -1,6 +1,6 @@
 const CACHE = 'krikbuzz-v1';
-self.addEventListener('install', (event) => { self.skipWaiting(); });
-self.addEventListener('activate', (event) => { self.clients.claim(); });
+self.addEventListener('install', () => { self.skipWaiting(); });
+self.addEventListener('activate', () => { self.clients.claim(); });
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.pathname.includes('/scorecard')) {

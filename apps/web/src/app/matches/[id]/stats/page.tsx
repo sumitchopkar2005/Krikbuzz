@@ -18,7 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { useMatchContext } from '@/components/match/match-context';
-import { errorMessage } from '@/lib/api';
+import { errorMessage, apiFetch } from '@/lib/api';
 import { useStatsQuery } from '@/lib/api-hooks';
 import { cn } from '@/lib/utils';
 
@@ -144,6 +144,20 @@ export default function StatsPage() {
   const matchId = match?.id ?? '';
   const { data: stats, isLoading, isError, error, refetch } = useStatsQuery(matchId, undefined, isLive);
   const [selectedInnings, setSelectedInnings] = React.useState<number | null>(null);
+  const [winProb, setWinProb] = React.useState<any>(null);
+
+  React.useEffect(() => {
+    if (!matchId) return undefined;
+    let cancelled = false;
+    const load = () => {
+      void apiFetch<any>(`/api/matches/${encodeURIComponent(matchId)}/win-probability`)
+        .then((data) => { if (!cancelled) setWinProb(data); })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = isLive ? window.setInterval(load, 5000) : undefined;
+    return () => { cancelled = true; if (timer) window.clearInterval(timer); };
+  }, [matchId, isLive]);
 
   const teamShortName = React.useCallback(
     (teamId: string) => {
@@ -256,6 +270,30 @@ export default function StatsPage() {
         </div>
       ) : null}
 
+      {winProb?.estimate ? (
+        <Card>
+          <CardContent className="py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="eyebrow">Estimated win probability</p>
+                <p className="mt-1 text-sm text-muted-foreground">Deterministic estimate from saved match state. Not a guarantee.</p>
+              </div>
+              <div className="flex items-center gap-4 text-right">
+                <div>
+                  <p className="score-num text-2xl font-bold">{winProb.estimate.battingTeamProbability}%</p>
+                  <p className="text-[11px] text-muted-foreground">Batting side</p>
+                </div>
+                <div>
+                  <p className="score-num text-2xl font-bold">{winProb.estimate.bowlingTeamProbability}%</p>
+                  <p className="text-[11px] text-muted-foreground">Bowling side</p>
+                </div>
+              </div>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">Model: {winProb.model}</p>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <section aria-label={`${teamShortName(selected.battingTeamId)} innings summary`}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatTile
@@ -280,7 +318,7 @@ export default function StatsPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="min-w-0">
           <CardHeader className="pb-2">
-            <CardTitle>Run progression</CardTitle>
+            <CardTitle>Worm chart — cumulative score</CardTitle>
             <p className="text-xs text-muted-foreground">Cumulative runs at the end of each over, by innings.</p>
           </CardHeader>
           <CardContent>
@@ -327,7 +365,7 @@ export default function StatsPage() {
 
         <Card className="min-w-0">
           <CardHeader className="pb-2">
-            <CardTitle>Runs per over</CardTitle>
+            <CardTitle>Manhattan chart — runs per over</CardTitle>
             <p className="text-xs text-muted-foreground">
               {teamShortName(selected.battingTeamId)} innings · runs scored in each over (including extras).
             </p>

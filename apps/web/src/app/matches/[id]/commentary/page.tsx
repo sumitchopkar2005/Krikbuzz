@@ -4,6 +4,7 @@ import * as React from 'react';
 import { ChevronDown, MessageSquareText, RefreshCw } from 'lucide-react';
 import type { CommentaryItemDto, CommentaryResponseDto } from '@krikbuzz/contracts';
 import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { BallBadge } from '@/components/match/ball-badge';
@@ -50,6 +51,20 @@ function groupItems(items: CommentaryItemDto[]): InningsGroup[] {
 export default function CommentaryPage() {
   const { match, isLive, lastBall } = useMatchContext();
   const matchId = match?.id ?? '';
+
+  const [summaries, setSummaries] = React.useState<Array<{ innings: number; highlights: string[]; source?: string }>>([]);
+  React.useEffect(() => {
+    if (!matchId) return undefined;
+    let cancelled = false;
+    const load = () => {
+      void apiFetch<{ summaries: Array<{ innings: number; highlights: string[]; source?: string }> }>(`/api/matches/${encodeURIComponent(matchId)}/summary`)
+        .then((data) => { if (!cancelled) setSummaries(data.summaries ?? []); })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = isLive ? window.setInterval(load, 6000) : undefined;
+    return () => { cancelled = true; if (timer) window.clearInterval(timer); };
+  }, [matchId, isLive]);
 
   const [filter, setFilter] = React.useState<FilterValue>('all');
   const [inningsValue, setInningsValue] = React.useState<InningsValue>('all');
@@ -141,6 +156,21 @@ export default function CommentaryPage() {
           {latest.isFetching ? 'Updating…' : 'Refresh'}
         </Button>
       </div>
+
+      {summaries.length > 0 ? (
+        <div className="space-y-2">
+          {summaries.map((s) => (
+            <Card key={s.innings}>
+              <CardHeader className="pb-1"><CardTitle>AI innings summary — {s.innings === 1 ? '1st' : '2nd'} innings</CardTitle></CardHeader>
+              <CardContent>
+                <ul className="list-disc space-y-1 pl-5 text-sm">
+                  {s.highlights.map((h, i) => <li key={i}>{h}</li>)}
+                </ul>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : null}
 
       <div className="card-surface flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto" role="group" aria-label="Filter commentary">

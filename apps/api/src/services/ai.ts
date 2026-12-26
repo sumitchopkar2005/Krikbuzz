@@ -77,7 +77,8 @@ export async function moderateText(text: string): Promise<{ allowed: boolean; ca
       const parsed = JSON.parse(out);
       return { allowed: !!parsed.allowed, category: parsed.category ?? null, reason: parsed.reason ?? null };
     } catch (e) {
-      logger.warn({ err: (e as Error).message }, 'AI moderation failed; using heuristic');
+      logger.warn({ err: (e as Error).message }, 'AI moderation failed; rejecting message to avoid publishing unmoderated content');
+      return { allowed: false, category: 'moderation_unavailable', reason: 'Moderation service is unavailable. Please try again shortly.' };
     }
   }
   return { allowed: true, category: null, reason: null };

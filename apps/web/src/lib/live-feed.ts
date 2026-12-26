@@ -1,11 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BallDto, MatchDetailDto } from '@krikbuzz/contracts';
 import { apiFetch } from './api';
 import { queryKeys } from './api-hooks';
 import { useAuthStore } from './auth-store';
+import { getWsState, subscribeToMatch, type WsState } from './ws-client';
 
 /**
  * Live match feed abstraction.
@@ -77,27 +78,64 @@ export function useMatchFeed(matchId: string, options: { enabled?: boolean } = {
   const enabled = options.enabled ?? true;
   const online = useOnline();
   const visible = usePageVisible();
-  // Account preference: when live auto-refresh is disabled, live pages stop polling.
+  const queryClient = useQueryClient();
+  // Account preference: when live auto-refresh is disabled, live pages stop auto updates.
   const autoRefreshEnabled = useAuthStore((state) => state.preferences?.liveRefreshEnabled ?? true);
+  const [wsState, setWsState] = React.useState<WsState>(() => getWsState(matchId));
+  const lastBallSeqRef = React.useRef<number | null>(null);
 
   const query = useQuery({
     queryKey: queryKeys.match(matchId),
     queryFn: () => apiFetch<MatchDetailDto>(`/api/matches/${encodeURIComponent(matchId)}`),
     enabled: enabled && Boolean(matchId),
     staleTime: 0,
-    // Poll only while the match is active; retry on failures on a slower cadence.
+    // WebSocket drives updates while connected. REST polling is only a fallback.
     refetchInterval: (q) => {
       if (!autoRefreshEnabled) return false;
       const status = q.state.data?.status;
-      if (status === 'live' || status === 'innings_break') return LIVE_POLL_MS;
-      if (q.state.status === 'error') return ERROR_POLL_MS;
-      return false;
+      const live = status === 'live' || status === 'innings_break';
+      if (!live) return q.state.status === 'error' ? ERROR_POLL_MS : false;
+      if (wsState === 'live') return false;
+      return LIVE_POLL_MS;
     },
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     retry: 2,
     retryDelay: (attempt) => Math.min(1200 * 2 ** attempt, 5000),
   });
+
+  // Primary transport: shared WebSocket connection with ordered replay and reconnect.
+  React.useEffect(() => {
+    if (!enabled || !matchId || typeof window === 'undefined') return undefined;
+    const unsubscribe = subscribeToMatch(matchId, (event) => {
+      if (event.type === 'connection') {
+        setWsState((event.state as WsState) ?? 'connecting');
+        return;
+      }
+      if (event.type === 'ball') {
+        const seq = typeof event.seq === 'number' ? event.seq : null;
+        if (seq !== null && lastBallSeqRef.current !== null && seq <= lastBallSeqRef.current) return;
+        lastBallSeqRef.current = seq;
+        void queryClient.invalidateQueries({ queryKey: queryKeys.match(matchId) });
+        void queryClient.invalidateQueries({ queryKey: ['scorecard', matchId] });
+        void queryClient.invalidateQueries({ queryKey: ['stats', matchId] });
+        void queryClient.invalidateQueries({ queryKey: ['commentary', matchId] });
+        void queryClient.invalidateQueries({ queryKey: ['partnerships', matchId] });
+        return;
+      }
+      if (event.type === 'synced') {
+        setWsState('live');
+        void queryClient.invalidateQueries({ queryKey: queryKeys.match(matchId) });
+        return;
+      }
+      if (event.type === 'chat' || event.type === 'commentary.created' || event.type === 'leaderboard.updated' || event.type === 'innings.summary') {
+        void queryClient.invalidateQueries({ queryKey: ['chat', matchId] });
+        void queryClient.invalidateQueries({ queryKey: ['leaderboard', matchId] });
+        void queryClient.invalidateQueries({ queryKey: ['summary', matchId] });
+      }
+    });
+    return unsubscribe;
+  }, [enabled, matchId, queryClient]);
 
   const match = query.data;
   const latestSeq = match?.live?.lastSeq ?? match?.lastSeq ?? null;
@@ -154,9 +192,10 @@ export function useMatchFeed(matchId: string, options: { enabled?: boolean } = {
   if (!online) connection = 'offline';
   else if (!visible) connection = 'paused';
   else if (!autoRefreshEnabled) connection = 'disabled';
+  else if (wsState === 'live') connection = query.isFetching ? 'syncing' : 'live';
+  else if (wsState === 'reconnecting') connection = 'reconnecting';
+  else if (wsState === 'connecting' || query.isLoading) connection = 'connecting';
   else if (query.isError) connection = 'reconnecting';
-  else if (query.isLoading) connection = 'connecting';
-  else if (query.isFetching) connection = 'syncing';
   else connection = 'live';
 
   return {

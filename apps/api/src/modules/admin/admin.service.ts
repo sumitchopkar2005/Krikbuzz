@@ -12,6 +12,8 @@ import { env, isSimulatorPauseAllowed } from '../../config/env';
 import { writeAuditLog } from '../../services/audit';
 import { redisService } from '../../services/redis';
 import { toPlayerDto, toTeamDto } from '../matches/match.mapper';
+import { getCommentaryQueue, getSummaryQueue } from '../../services/ai-queue';
+import { getAIConfig } from '../../services/ai';
 
 export interface AuditActor {
   userId: string;
@@ -501,6 +503,41 @@ export async function listChatReports() {
   const messages = messageIds.length ? await prisma.chatMessage.findMany({ where: { id: { in: messageIds } } }) : [];
   const map = new Map(messages.map((m) => [m.id, m]));
   return { reports: reports.map((r) => ({ ...r, message: map.get(r.messageId) ?? null })) };
+}
+
+export async function getAiMetrics() {
+  const cfg = getAIConfig();
+  const [metrics, heartbeat, allMetrics] = await Promise.all([
+    redisService.hgetall('krikbuzz:ai:metrics'),
+    redisService.getJson<string>('krikbuzz:ai:worker:heartbeat'),
+    redisService.hgetall('krikbuzz:ai:metrics'),
+  ]);
+  const cq = getCommentaryQueue();
+  const sq = getSummaryQueue();
+  const safeCounts = async (q: any) => {
+    if (!q) return null;
+    try {
+      const counts = await q.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed');
+      return counts;
+    } catch {
+      return null;
+    }
+  };
+  const [commentaryQueue, summaryQueue, commentaryRows, fallbackRows, summaryRows] = await Promise.all([
+    safeCounts(cq),
+    safeCounts(sq),
+    prisma.aICommentary.count({ where: { source: 'ai' } }),
+    prisma.aICommentary.count({ where: { source: 'fallback' } }),
+    prisma.aIInningsSummary.count(),
+  ]);
+  return {
+    provider: { provider: cfg.provider, model: cfg.model, configured: Boolean(cfg.apiKey) },
+    worker: { heartbeatAt: heartbeat ?? null, online: Boolean(heartbeat && Date.now() - new Date(heartbeat).getTime() < 45_000) },
+    queues: { commentary: commentaryQueue, summary: summaryQueue },
+    metrics: { ...allMetrics, ...metrics },
+    commentary: { llm: commentaryRows, fallback: fallbackRows, total: commentaryRows + fallbackRows },
+    summaries: summaryRows,
+  };
 }
 
 export type { Team };

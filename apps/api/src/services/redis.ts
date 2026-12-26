@@ -128,6 +128,18 @@ class RedisService {
     }
   }
 
+  /** Set a key only if it does not exist. Used for cross-instance idempotency. */
+  async setIfAbsent(key: string, ttlSeconds: number): Promise<boolean> {
+    const client = this.readyClient();
+    if (!client) return true;
+    try {
+      const result = await client.set(key, '1', { NX: true, EX: ttlSeconds });
+      return result === 'OK';
+    } catch {
+      return true;
+    }
+  }
+
   async incr(key: string, ttlSeconds: number): Promise<number | null> {
     const client = this.readyClient();
     if (!client) return null;
@@ -137,6 +149,16 @@ class RedisService {
       return val;
     } catch {
       return null;
+    }
+  }
+
+  async hgetall(key: string): Promise<Record<string, string>> {
+    const client = this.readyClient();
+    if (!client) return {};
+    try {
+      return await client.hGetAll(key);
+    } catch {
+      return {};
     }
   }
 

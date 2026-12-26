@@ -10,6 +10,7 @@ import { predictionsRouter } from './modules/predictions/predictions.routes';
 import { chatRouter } from './modules/chat/chat.routes';
 import { askRouter } from './modules/ask/ask.routes';
 import { pushRouter } from './modules/push/push.routes';
+import { analyticsRouter } from './modules/analytics/analytics.routes';
 import { teamsRouter } from './modules/teams/teams.routes';
 import { playersRouter } from './modules/players/players.routes';
 import { adminRouter } from './modules/admin/admin.controller';
@@ -102,6 +103,7 @@ export function createApp(): Express {
   app.use('/api/matches', chatRouter);
   app.use('/api/matches', askRouter);
   app.use('/api', pushRouter);
+  app.use('/api/matches', analyticsRouter);
   app.use('/api/teams', teamsRouter);
   app.use('/api/players', playersRouter);
   app.use('/api/admin', adminRouter);

@@ -5,6 +5,7 @@ import { redisService } from './services/redis';
 import { disconnectDatabase, prisma } from '@krikbuzz/database';
 import { attachWebSocketServer } from './realtime/ws-server';
 import { startMatchSubscriber } from './realtime/match-subscriber';
+import { startOutboxPublisher } from './realtime/outbox-publisher';
 
 async function main(): Promise<void> {
   if (isProduction && env.JWT_SECRET === DEV_JWT_SECRET_PLACEHOLDER) {
@@ -21,6 +22,7 @@ async function main(): Promise<void> {
 
   attachWebSocketServer(server);
   void startMatchSubscriber();
+  startOutboxPublisher();
 
   // Bound resource usage so a traffic burst degrades gracefully instead of
   // exhausting memory or file descriptors.
