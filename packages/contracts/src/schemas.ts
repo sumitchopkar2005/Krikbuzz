@@ -100,7 +100,7 @@ export const ballsQuerySchema = z.object({
     .transform((value) => Number(value))
     .refine((value) => Number.isSafeInteger(value), 'since is out of range')
     .optional()
-    .default('0')
+    .default(0)
     .transform((value) => (typeof value === 'number' ? value : 0)),
 });
 

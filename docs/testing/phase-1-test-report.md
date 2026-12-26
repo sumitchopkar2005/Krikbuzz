@@ -16,10 +16,18 @@
 
 ## Load smoke test (`tests/load/smoke.mjs`)
 
-- Delivery cadence: 12 deliveries in 30s, mean interval 2500.36 ms, p50 2499 ms, p95 2515 ms, max 2515 ms. 0 duplicates, 0 gaps, 0 poll errors.
-- API reads: /api/matches mean 9.8 ms (p95 12.38), /api/matches/demo mean 20.74 ms (p95 24.93), scorecard mean 20.68 ms, commentary mean 19.06 ms, teams mean 5.77 ms.
-- 120 concurrent reads across 4 endpoints: wall 517 ms, p95 487.26 ms, 0 failures.
-- Stress burst of 480 concurrent requests terminated the API process (no error logged; resource exhaustion). Not a Phase 1 acceptance gate.
+- Delivery cadence: 13 deliveries in 30s, mean interval 2500 ms, p50 2500 ms, p95 2503 ms, max 2503 ms. 0 duplicates, 0 gaps, 0 poll errors.
+- API reads: /api/matches mean 13.96 ms (p95 31.46), /api/matches/demo mean 20.05 ms (p95 41.34), scorecard mean 15.3 ms, commentary mean 19.8 ms, teams mean 6.11 ms.
+- 120 concurrent reads across 4 endpoints: wall 938 ms, p95 910.77 ms, 0 failures.
+- Stress burst 480 concurrent reads: wall 3110 ms, p95 2927.55 ms, 0 failures, ~154 req/s.
+
+## Stress test (post-hardening, /api/matches/demo/balls?since=0)
+
+- Level 50: 50 ok, 0 503, 0 server 500s. Health 200.
+- Level 100: 52 ok, 0 503, 0 server 500s. Health 200.
+- Level 250: 50 ok, 100 503 (controlled). Health 200.
+- Level 480: 34 ok, 330 503 (controlled). Health 200.
+- No server-side 500 status codes observed; health and simulator survived all levels.
 
 ## Lint / typecheck / format
 
@@ -30,3 +38,7 @@
 ## Screenshots
 
 20 screenshots saved in `docs/reports/screenshots/` (01–20).
+
+## Dependency audit
+
+- `pnpm audit --prod`: no known vulnerabilities found.

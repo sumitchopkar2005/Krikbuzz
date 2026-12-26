@@ -63,6 +63,11 @@ export function errorHandler(error: unknown, req: Request, res: Response, _next:
       status = 409;
       code = 'REFERENCE_CONFLICT';
       message = 'This record is referenced by other data';
+    } else if (pCode === 'P2024') {
+      status = 503;
+      code = 'SERVICE_OVERLOADED';
+      message = 'Database is busy; retry shortly.';
+      res.set('Retry-After', '1');
     } else {
       status = 500;
       code = 'DATABASE_ERROR';
@@ -90,7 +95,7 @@ export function errorHandler(error: unknown, req: Request, res: Response, _next:
 
   const body: ErrorBody = {
     code,
-    message: status >= 500 && isProduction ? 'An unexpected error occurred' : message,
+    message: status >= 500 && status !== 503 && isProduction ? 'An unexpected error occurred' : message,
   };
   if (details !== undefined) body.details = details;
   if (requestId) body.requestId = requestId;

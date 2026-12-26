@@ -12,6 +12,7 @@ import { adminRouter } from './modules/admin/admin.controller';
 import { env, isProduction } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { httpLogger, requestContext } from './middleware/request-context';
+import { concurrencyGuard } from './middleware/concurrency';
 import { openApiSpec } from './openapi/spec';
 import { redisService } from './services/redis';
 import { logger } from './logger';
@@ -53,6 +54,7 @@ export function createApp(): Express {
 
   app.use(requestContext);
   app.use(httpLogger);
+  app.use(concurrencyGuard);
 
   // Body size limit protects the API from oversized payloads.
   app.use(express.json({ limit: '100kb' }));

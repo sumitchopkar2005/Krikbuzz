@@ -22,7 +22,7 @@ const signupFormSchema = signupSchema
   .extend({
     confirmPassword: z.string().min(1, 'Confirm your password'),
   })
-  .refine((values) => values.password === values.confirmPassword, {
+  .refine((values: { password: string; confirmPassword: string }) => values.password === values.confirmPassword, {
     message: 'Passwords do not match',
     path: ['confirmPassword'],
   });

@@ -2,6 +2,12 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
+overrides:
+  postcss: 8.5.35
+  "next>postcss": 8.5.35
+  zod: ^4.6.7
+  effect: ^3.22.6
+
 allowBuilds:
   '@scarf/scarf': false
   '@prisma/client': true

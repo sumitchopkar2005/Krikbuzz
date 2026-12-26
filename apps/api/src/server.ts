@@ -17,6 +17,14 @@ async function main(): Promise<void> {
     logStartupBanner(env.API_PORT, env.HOST);
   });
 
+  // Bound resource usage so a traffic burst degrades gracefully instead of
+  // exhausting memory or file descriptors.
+  server.timeout = 30_000;
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 10_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxRequestsPerSocket = 0;
+
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
