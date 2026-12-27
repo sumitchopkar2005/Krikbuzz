@@ -33,3 +33,20 @@ Use TEST_DATABASE_URL for disposable data only. Run pnpm build:packages, pnpm te
 For the two-process chat test, start two test APIs on separate ports with shared Redis, the same JWT secret, a seeded demo and no external AI credentials. Run node tests/load/distributed-check.cjs http://127.0.0.1:4041 http://127.0.0.1:4042. This creates a test fan and messages.
 
 See [the evidence matrix](reports/final-requirements-matrix.md) before presenting a feature as verified.
+## Vercel and Render authentication
+
+Set Render's `NODE_ENV=production` and `WEB_ORIGIN` to the exact HTTPS frontend origin.
+Render supplies `PORT`. The API binds to that port, enables Secure cookies, and checks
+the same frontend origin for CORS, cookie-based requests and WebSockets.
+Keep the JWT secret and database credentials on the server. Disable public demo credentials
+and use unique account passwords outside disposable CI environments.
+
+Set Vercel's `NEXT_PUBLIC_API_URL` to the HTTPS Render origin without a path.
+Redeploy the frontend after changing it. The Vercel build rewrites only `/api/auth/*`
+to that origin so the browser stores a host-only HttpOnly, SameSite=Lax cookie on
+the frontend. Other API requests and WebSockets still connect directly to Render.
+Use `PROXY_AUTH=true` to exercise this routing in a local production build.
+
+Check that login succeeds, reloading a protected page rotates the cookie, and
+signing out clears it. A guest refresh can return 401. A 429 on login indicates
+the password attempt budget was used. CI checks rate-limit isolation after the browser suite.

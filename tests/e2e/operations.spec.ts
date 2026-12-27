@@ -1,6 +1,8 @@
 import {test, expect} from '@playwright/test';
 import {ADMIN,FAN} from './helpers';
 
+test.use({ baseURL: process.env.NEXT_PUBLIC_API_URL || process.env.E2E_BASE_URL || 'http://localhost:3000' });
+
 test('admin controls a disposable fixture and moderates its chat',async({request})=>{
   const signIn=async(account:typeof ADMIN)=>{
     const login=await request.post('/api/auth/login',{data:account});

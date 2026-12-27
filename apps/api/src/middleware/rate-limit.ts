@@ -22,5 +22,12 @@ function distributed(scope: string, windowMs: number, limit: number): RequestHan
   };
 }
 export const authRateLimiter = distributed('auth',env.AUTH_RATE_LIMIT_WINDOW_MINUTES*60000,env.AUTH_RATE_LIMIT_MAX);
-export const refreshRateLimiter = distributed('refresh',60000,60);
+// Guest page loads cannot authenticate. Keep them bounded without consuming
+// the budget for requests that may actually rotate a refresh token.
+const guestRefresh = distributed('refresh-guest', 60_000, 60);
+const tokenRefresh = distributed('refresh', 60_000, 60);
+export const refreshRateLimiter: RequestHandler = (req, res, next) => {
+  const limiter = req.cookies?.kb_refresh || req.body?.refreshToken ? tokenRefresh : guestRefresh;
+  return limiter(req, res, next);
+};
 export const simulateRateLimiter = distributed('simulate',10000,30);

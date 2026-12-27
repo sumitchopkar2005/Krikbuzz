@@ -24,7 +24,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       if (ok) {
         if (store.status !== 'authenticated') store.setStatus('authenticated');
-      } else {
+      } else if (store.status === 'loading') {
         store.setStatus('guest');
       }
     });

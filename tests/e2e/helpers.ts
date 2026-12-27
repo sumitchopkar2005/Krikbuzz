@@ -15,7 +15,17 @@ export async function loginViaUi(page: Page, email: string, password: string): P
   await expect(page.getByRole('heading', { name: 'Sign in to Krikbuzz Live' })).toBeVisible();
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
+  const login = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/auth/login',
+  );
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
+  const response = await login;
+  expect(response.status(), 'POST /api/auth/login').toBe(200);
+  const cookies = await page.context().cookies(new URL('/api/auth/refresh', response.url()).href);
+  const refresh = cookies.find((cookie) => cookie.name === 'kb_refresh');
+  expect(refresh?.httpOnly, 'Browser accepted the HttpOnly refresh cookie').toBe(true);
+  expect(refresh?.sameSite).toBe('Lax');
+  if (response.url().startsWith('https:')) expect(refresh?.secure).toBe(true);
   await expect(page.getByRole('button', { name: /Account menu for/ })).toBeVisible({ timeout: 20_000 });
 }
 

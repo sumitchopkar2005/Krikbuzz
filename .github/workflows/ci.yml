@@ -67,6 +67,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Build workspace declarations in dependency order
+        run: pnpm build:packages
+
       - name: Typecheck
         run: pnpm typecheck
 
@@ -118,6 +121,7 @@ jobs:
       NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS: 'true'
       NEXT_TELEMETRY_DISABLED: '1'
       E2E_BASE_URL: http://localhost:3000
+      PROXY_AUTH: 'true'
     steps:
       - uses: actions/checkout@v4
 
@@ -143,20 +147,30 @@ jobs:
           pnpm db:migrate
           pnpm db:seed
 
-      - name: Start API, simulator and web
+      - name: Start API, worker, simulator and web
         run: |
           node apps/api/dist/server.js > api.log 2>&1 &
+          api=$!
+          node apps/worker/dist/index.js > worker.log 2>&1 &
+          worker=$!
           node apps/simulator/dist/index.js > simulator.log 2>&1 &
+          sim=$!
           pnpm --filter @krikbuzz/web start > web.log 2>&1 &
+          web=$!
           for i in $(seq 1 45); do
-            if curl -sf http://127.0.0.1:4000/api/health > /dev/null && curl -sf http://127.0.0.1:3000/ > /dev/null; then
+            for pid in "$api" "$worker" "$sim" "$web"; do
+              kill -0 "$pid" || exit 1
+            done
+            if curl -sf "$NEXT_PUBLIC_API_URL/api/ready" >/dev/null &&
+               curl -sf "$WEB_ORIGIN/login" >/dev/null &&
+               grep -q 'AI worker started' worker.log &&
+               grep -q 'Delivery generated' simulator.log; then
               echo "Services are ready"
               exit 0
             fi
             sleep 2
           done
           echo "Services did not start in time"
-          tail -n 50 api.log web.log simulator.log || true
           exit 1
 
       - name: Install Playwright browser
@@ -164,6 +178,13 @@ jobs:
 
       - name: Run end-to-end tests
         run: pnpm test:e2e
+
+      - name: Check refresh isolation after browser tests
+        run: node tests/e2e/check-limits.mjs
+
+      - name: Show service diagnostics
+        if: failure()
+        run: tail -n 60 api.log worker.log simulator.log web.log || true
 
       - name: Upload Playwright report
         if: always()

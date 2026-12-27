@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'http';
 import type { Server } from 'http';
 import { prisma } from '@krikbuzz/database';
 import { logger } from '../logger';
+import { env } from '../config/env';
 import { redisService } from '../services/redis';
 
 interface WsClient {
@@ -124,7 +125,7 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
   }
   const origin = req.headers.origin;
   if (origin) {
-    const allowed = new Set([process.env.WEB_ORIGIN || 'http://localhost:3000']);
+    const allowed = new Set([env.WEB_ORIGIN]);
     if (process.env.NODE_ENV !== 'production') {
       allowed.add('http://localhost:3000');
       allowed.add('http://127.0.0.1:3000');

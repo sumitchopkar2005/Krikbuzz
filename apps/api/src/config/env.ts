@@ -38,7 +38,9 @@ const envSchema = z.object({
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
-  WEB_ORIGIN: z.string().default('http://localhost:3000'),
+  WEB_ORIGIN: z.string().url().default('http://localhost:3000')
+    .transform((value) => value.replace(/\/+$/, ''))
+    .refine((value) => /^https?:\/\//.test(value) && new URL(value).origin === value, 'Expected a web origin without a path'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(250).max(3000).default(2500),
   ALLOW_SIMULATOR_PAUSE: booleanString('false'),
@@ -57,6 +59,12 @@ function parseEnv(): AppEnv {
   );
   if (sanitized.API_PORT === undefined && sanitized.PORT && sanitized.PORT !== '0') {
     sanitized.API_PORT = sanitized.PORT;
+  }
+  if (sanitized.RENDER === 'true' && sanitized.NODE_ENV === 'production') {
+    if (!sanitized.WEB_ORIGIN?.startsWith('https://')) throw new Error('Render requires an HTTPS WEB_ORIGIN');
+    sanitized.COOKIE_SECURE = 'true';
+    sanitized.HOST = '0.0.0.0';
+    if (sanitized.PORT) sanitized.API_PORT = sanitized.PORT;
   }
   const result = envSchema.safeParse(sanitized);
   if (!result.success) {

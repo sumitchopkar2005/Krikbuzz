@@ -8,6 +8,8 @@ import { useAuthStore } from './auth-store';
 const configuredApiBase = process.env.NEXT_PUBLIC_API_URL;
 export const API_BASE_URL = (configuredApiBase === undefined ? 'http://localhost:4000' : configuredApiBase).replace(/\/+$/, '');
 
+const authBase = process.env.NEXT_PUBLIC_PROXY_AUTH === 'true' ? '' : API_BASE_URL;
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -57,7 +59,7 @@ let refreshPromise: Promise<boolean> | null = null;
 /** Restore a session from the httpOnly refresh cookie and load the profile. */
 export async function restoreSession(): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+    const response = await fetch(`${authBase}/api/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -67,7 +69,7 @@ export async function restoreSession(): Promise<boolean> {
     const session = (await response.json()) as AuthResponseDto;
     useAuthStore.getState().setSession({ token: session.token, user: session.user });
     try {
-      const meResponse = await fetch(`${API_BASE_URL}/api/auth/me`, {
+      const meResponse = await fetch(`${authBase}/api/auth/me`, {
         credentials: 'include',
         headers: { Authorization: `Bearer ${session.token}` },
       });
@@ -104,7 +106,8 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-    return fetch(`${API_BASE_URL}${path}`, {
+    const base = path.startsWith('/api/auth/') ? authBase : API_BASE_URL;
+    return fetch(`${base}${path}`, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
