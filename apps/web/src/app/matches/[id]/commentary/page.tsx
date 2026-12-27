@@ -147,8 +147,8 @@ export default function CommentaryPage() {
           <p className="eyebrow">Ball-by-ball commentary</p>
           <h2 className="mt-1 text-2xl font-bold sm:text-[28px]">Every delivery, in order</h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Commentary is generated deterministically from each saved delivery by the Krikbuzz cricket engine. It is
-            template-derived, not AI-written, and refreshes automatically while the match is live.
+            Commentary is generated from each saved delivery. AI commentary is shown when available and deterministic
+            commentary is used while AI generation is pending. The page refreshes automatically while the match is live.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void latest.refetch()} disabled={latest.isFetching}>

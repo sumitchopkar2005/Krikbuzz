@@ -40,25 +40,31 @@ export async function sendMessage(matchId: string, userId: string, text: string)
     throw new DomainError(code, restriction.reason || message, 403);
   }
 
-  // rate limit: 5 messages per 10 seconds per user (atomic, shared via Redis)
-  const now = Date.now();
-  const bucket = Math.floor(now / 10000);
-  const counterKey = `chat:cnt:${userId}:${bucket}`;
-  let current = await redisService.incr(counterKey, 15);
-  if (current === null) {
+  // rate limit: 5 messages in any rolling 10 seconds per user (atomic, shared via Redis)
+  const windowMs = 10_000;
+  const maxMessages = 5;
+  const counterKey = `chat:rl:${userId}`;
+  const rl = await redisService.slidingWindowLimit(counterKey, windowMs, maxMessages);
+  let current: number;
+  if (rl === null) {
     // Per-instance fallback when Redis is not connected yet.
     const nowMs = Date.now();
     const entry = memoryCounters.get(counterKey);
     if (!entry || entry.resetAt <= nowMs) {
-      memoryCounters.set(counterKey, { count: 1, resetAt: nowMs + 10_000 });
+      memoryCounters.set(counterKey, { count: 1, resetAt: nowMs + windowMs });
       current = 1;
     } else {
       entry.count += 1;
       current = entry.count;
     }
     if (memoryCounters.size > 10_000) memoryCounters.clear();
+  } else {
+    current = rl.count;
+    if (!rl.allowed) {
+      throw new DomainError('RATE_LIMITED', 'Too many messages', 429);
+    }
   }
-  if (current > 5) {
+  if (current > maxMessages) {
     throw new DomainError('RATE_LIMITED', 'Too many messages', 429);
   }
 
@@ -68,6 +74,9 @@ export async function sendMessage(matchId: string, userId: string, text: string)
     await prisma.auditLog.create({
       data: { actorId: userId, action: 'chat.moderated', entityType: 'chat', metadata: { category: mod.category, reason: mod.reason } as any },
     });
+    if (mod.unavailable) {
+      throw new DomainError('MODERATION_UNAVAILABLE', mod.reason || 'Moderation service is unavailable', 503);
+    }
     throw new DomainError('MESSAGE_REJECTED', mod.reason || 'Message rejected', 422);
   }
 

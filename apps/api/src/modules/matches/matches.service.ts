@@ -53,9 +53,12 @@ export type MatchListRow = Prisma.MatchGetPayload<{
 /** Map a match row (with teams, current cycle and innings) to the public list item shape. */
 export function mapMatchRowToList(match: MatchListRow): MatchListItemDto {
   const status = toPublicStatus(match.status);
+  const cycleInnings = match.currentCycle
+    ? match.innings.filter((i) => (i as any).cycleId === match.currentCycle!.id)
+    : match.innings;
   const currentInnings =
-    match.innings.find((i) => i.inningsNumber === match.currentInningsNumber) ??
-    match.innings[match.innings.length - 1];
+    cycleInnings.find((i) => i.inningsNumber === match.currentInningsNumber) ??
+    cycleInnings[cycleInnings.length - 1];
   const live =
     (status === 'live' || status === 'innings_break') && currentInnings
       ? {
@@ -93,7 +96,7 @@ export function mapMatchRowToList(match: MatchListRow): MatchListItemDto {
     target: match.target,
     resultSummary: match.resultSummary,
     winnerTeamId: match.winnerTeamId,
-    innings: match.innings.map(toInningsSummaryDto),
+    innings: cycleInnings.map(toInningsSummaryDto),
     live,
   };
 }
@@ -365,7 +368,9 @@ export async function getMatchDetail(identifier: string): Promise<MatchDetailDto
       match.resultSummary && match.resultType
         ? { resultType: match.resultType, winnerTeamId: match.winnerTeamId, summary: match.resultSummary }
         : null,
-    innings: match.innings.map(toInningsSummaryDto),
+    innings: match.innings
+      .filter((i) => !match.currentCycleId || i.cycleId === match.currentCycleId)
+      .map(toInningsSummaryDto),
     live,
     squads,
     lastSeq: match.lastSeq,
@@ -515,6 +520,9 @@ export async function getCommentary(
   const names = new Map(players.map((p) => [p.id, p.fullName]));
   const nameOf = (id: string | null | undefined) => (id ? (names.get(id) ?? 'Unknown') : 'Unknown');
 
+  const aiRows = await prisma.aICommentary.findMany({ where: { cycleId: cycle.id } });
+  const aiBySeq = new Map(aiRows.map((r) => [r.seq, r]));
+
   const items: CommentaryItemDto[] = page.map((ball) => {
     const batterName = nameOf(ball.batterId);
     const bowlerName = nameOf(ball.bowlerId);
@@ -524,7 +532,7 @@ export async function getCommentary(
         ? buildDismissalText(ball.dismissalType, bowlerName, ball.fielderId ? nameOf(ball.fielderId) : null)
         : null;
     const eventType = ball.eventType as BallEventType;
-    const text = buildCommentaryText({
+    const deterministicText = buildCommentaryText({
       seq: ball.seq,
       eventType,
       batRuns: ball.batRuns,
@@ -537,6 +545,9 @@ export async function getCommentary(
       bowlerName,
       isFreeHit: ball.isFreeHit,
     });
+    const aiRecord = aiBySeq.get(ball.seq);
+    const text = aiRecord ? aiRecord.text : deterministicText;
+    const source = aiRecord ? aiRecord.source : 'pending';
     return {
       id: ball.id,
       seq: ball.seq,
@@ -551,6 +562,7 @@ export async function getCommentary(
       isBoundary: isBoundaryEvent(eventType),
       isExtra: ball.extraType !== null || isExtraEvent(eventType),
       text,
+      source,
       score: { runs: ball.scoreRuns, wickets: ball.scoreWickets, overs: ball.scoreOvers },
       batterName,
       bowlerName,
@@ -598,6 +610,12 @@ export async function simulateMatch(identifier: string, idempotencyKey?: string)
   try {
     if (result.ball.ballInOver === 6 || result.result) {
       await settleOver(result.matchId, result.cycleId, result.ball.innings, result.ball.over);
+    }
+    if (result.result) {
+      await prisma.prediction.updateMany({
+        where: { cycleId: result.cycleId, status: { in: ['PENDING', 'LOCKED'] } },
+        data: { status: 'CANCELLED', settledAt: new Date() },
+      });
     }
   } catch (err) {
     logger?.warn?.({ err }, 'Prediction settlement failed');

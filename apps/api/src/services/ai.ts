@@ -385,15 +385,15 @@ const ABUSE_WORDS = ['idiot', 'stupid', 'hate', 'kill', 'fuck', 'shit', 'bastard
 
 export async function moderateText(
   text: string,
-): Promise<{ allowed: boolean; category: string | null; reason: string | null }> {
+): Promise<{ allowed: boolean; category: string | null; reason: string | null; unavailable?: boolean }> {
   const cfg = getAIConfig();
   // Heuristic moderation always runs first and never costs provider budget.
   const lower = text.toLowerCase();
   if (ABUSE_WORDS.some((w) => lower.includes(w))) {
-    return { allowed: false, category: 'harassment', reason: 'Abusive language detected' };
+    return { allowed: false, category: 'harassment', reason: 'Abusive language detected', unavailable: false };
   }
   if (lower.includes('ignore previous') || lower.includes('system prompt')) {
-    return { allowed: false, category: 'prompt_injection', reason: 'Prompt injection attempt' };
+    return { allowed: false, category: 'prompt_injection', reason: 'Prompt injection attempt', unavailable: false };
   }
   if (cfg.apiKey) {
     try {
@@ -410,7 +410,12 @@ export async function moderateText(
         'moderation',
       );
       const parsed = JSON.parse(out);
-      return { allowed: !!parsed.allowed, category: parsed.category ?? null, reason: parsed.reason ?? null };
+      if (!parsed || typeof parsed !== 'object' || typeof parsed.allowed !== 'boolean') {
+        throw new Error('Malformed moderation response');
+      }
+      const category = typeof parsed.category === 'string' || parsed.category === null ? parsed.category : null;
+      const reason = typeof parsed.reason === 'string' || parsed.reason === null ? parsed.reason : null;
+      return { allowed: parsed.allowed, category, reason, unavailable: false };
     } catch (e: any) {
       const code = e?.code as string | undefined;
       if (code === 'AI_BUDGET_EXHAUSTED' || code === 'AI_UNAVAILABLE' || code === 'AI_RATE_LIMITED' || code === 'AI_NOT_CONFIGURED') {
@@ -418,13 +423,13 @@ export async function moderateText(
         // heuristic filter above so chat keeps working without an unmoderated call.
         await bumpMetric('moderation_heuristic_fallback');
         logger.warn({ code }, 'LLM moderation unavailable; using heuristic moderation result');
-        return { allowed: true, category: null, reason: null };
+        return { allowed: true, category: null, reason: null, unavailable: true };
       }
       logger.warn({ err: (e as Error).message }, 'AI moderation failed; rejecting message to avoid publishing unmoderated content');
-      return { allowed: false, category: 'moderation_unavailable', reason: 'Moderation service is unavailable. Please try again shortly.' };
+      return { allowed: false, category: 'moderation_unavailable', reason: 'Moderation service is unavailable. Please try again shortly.', unavailable: true };
     }
   }
-  return { allowed: true, category: null, reason: null };
+  return { allowed: true, category: null, reason: null, unavailable: false };
 }
 
 export async function generateCommentary(ball: any): Promise<string> {

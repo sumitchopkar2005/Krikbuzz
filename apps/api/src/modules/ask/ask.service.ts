@@ -39,8 +39,8 @@ export async function ask(matchId: string, question: string): Promise<{ answer: 
   const facts = [
     `Match status: ${match.status}`,
     `Cycle: ${cycle.cycleNumber}`,
-    `Innings: ${innings?.number}, score ${innings?.totalRuns}/${innings?.wickets} in ${innings?.legalBalls} balls (${Number((innings?.legalBalls || 0) / 6).toFixed(2)} overs)`,
-    `Run rate: ${innings?.totalRuns && innings?.legalBalls ? ((innings.totalRuns * 6) / innings.legalBalls).toFixed(2) : 'N/A'}`,
+    `Innings: ${innings?.number}, score ${innings?.totalRuns}/${innings?.wickets} in ${Math.floor((innings?.legalBalls || 0) / 6)}.${(innings?.legalBalls || 0) % 6} overs`,
+    `Run rate: ${innings?.legalBalls ? ((innings.totalRuns * 6) / innings.legalBalls).toFixed(2) : '0.00'}`,
     `Target: ${innings?.target ?? 'N/A'}`,
     innings?.target && innings?.totalRuns != null ? `Runs required to win: ${Math.max(0, innings.target - innings.totalRuns)}` : '',
     innings?.target && innings?.totalRuns != null && innings?.legalBalls != null

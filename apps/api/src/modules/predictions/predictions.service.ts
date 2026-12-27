@@ -38,10 +38,12 @@ async function resolveMatch(identifier: string) {
   return m;
 }
 
-export async function submitPrediction(matchId: string, userId: string, innings: number, over: number, bucket: Bucket) {
+export async function submitPrediction(matchId: string, userId: string, innings: number, over: number, bucket: Bucket, cycleId?: string) {
   const match = await resolveMatch(matchId);
-  const cycle = await prisma.matchCycle.findFirst({ where: { matchId: match.id, status: 'LIVE' }, orderBy: { cycleNumber: 'desc' } });
-  if (!cycle) throw new DomainError('NO_LIVE_CYCLE', 'No live cycle', 409);
+  const cycle = cycleId
+    ? await prisma.matchCycle.findFirst({ where: { id: cycleId, matchId: match.id } })
+    : await prisma.matchCycle.findFirst({ where: { matchId: match.id, status: 'LIVE' }, orderBy: { cycleNumber: 'desc' } });
+  if (!cycle || cycle.status !== 'LIVE') throw new DomainError('NO_LIVE_CYCLE', 'No live cycle', 409);
   const state = cycle.state as any;
   const inningsState = state.innings?.[innings - 1];
   if (!inningsState || inningsState.status !== 'IN_PROGRESS') {
@@ -55,19 +57,23 @@ export async function submitPrediction(matchId: string, userId: string, innings:
   } else {
     openOver = Math.floor(legalBalls / 6) + 2;
   }
-  // ensure over not beyond innings
   const maxOvers = match.oversPerInnings;
   if (openOver > maxOvers) throw new DomainError('NO_OPEN_OVER', 'No open over', 409);
   if (over !== openOver) {
     throw new DomainError('INVALID_OVER', `Predictions only accepted for over ${openOver}`, 409);
   }
-  // check if over already has a delivery (locked) - if legalBalls already in that over
+  // Lock on first committed delivery of the over, including wides and no-balls.
+  const deliveredInOver = await prisma.ball.count({
+    where: { cycleId: cycle.id, inningsNumber: innings, over },
+  });
+  if (deliveredInOver > 0) {
+    throw new DomainError('OVER_LOCKED', 'Over already started', 409);
+  }
   const overStartLegal = (over - 1) * 6;
   if (legalBalls > overStartLegal) {
     throw new DomainError('OVER_LOCKED', 'Over already started', 409);
   }
 
-  // unique constraint handles duplicate
   try {
     const pred = await prisma.prediction.create({
       data: {
@@ -100,6 +106,7 @@ export async function settleOver(matchId: string, cycleId: string, innings: numb
   const preds = await prisma.prediction.findMany({
     where: { cycleId, innings, over, status: { in: ['PENDING', 'LOCKED'] } },
   });
+  if (preds.length === 0) return;
   for (const p of preds) {
     const pts = pointsFor(enumToBucket(p.bucket), actual);
     await prisma.prediction.updateMany({

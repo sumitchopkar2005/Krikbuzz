@@ -1,7 +1,7 @@
 import * as svc from './predictions.service';
 
-export async function submit(matchId: string, userId: string, innings: number, over: number, bucket: any) {
-  return svc.submitPrediction(matchId, userId, innings, over, bucket);
+export async function submit(matchId: string, userId: string, innings: number, over: number, bucket: any, cycleId?: string) {
+  return svc.submitPrediction(matchId, userId, innings, over, bucket, cycleId);
 }
 export async function leaderboard(matchId: string, cycleId?: string) {
   return svc.getLeaderboard(matchId, cycleId);

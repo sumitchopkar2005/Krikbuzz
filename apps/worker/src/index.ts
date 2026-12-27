@@ -380,26 +380,11 @@ function queueCommentaryLlm(ball: any): Promise<string | null> {
   });
 }
 
-let lastCommentaryLlmAt = 0;
-
 async function generateCommentary(ball: any): Promise<{ text: string; source: string }> {
   const cfg = getAIConfig();
   if (!cfg.apiKey) return { text: fallbackCommentary(ball), source: 'fallback' };
-  // Sampling keeps continuous ball generation inside provider budgets:
-  // key moments plus every Nth ball, and at most one selection per interval.
-  const isKeyMoment = Boolean(ball.isWicket) || ball.eventType === 'FOUR' || ball.eventType === 'SIX';
-  const everyN = Math.max(1, intEnv('AI_COMMENTARY_EVERY_N', 20));
-  if (!isKeyMoment && Number(ball.seq) % everyN !== 0) {
-    await bumpMetric('commentary_sampled_out');
-    return { text: fallbackCommentary(ball), source: 'fallback' };
-  }
-  const minIntervalMs = intEnv('AI_MIN_INTERVAL_MS', 30000);
-  const now = Date.now();
-  if (lastCommentaryLlmAt > 0 && now - lastCommentaryLlmAt < minIntervalMs) {
-    await bumpMetric('commentary_throttled');
-    return { text: fallbackCommentary(ball), source: 'fallback' };
-  }
-  lastCommentaryLlmAt = now;
+  // Generate a genuine AI commentary line for every delivery when budget allows.
+  // Provider capacity, budgets and cooldowns remain the limiting factors.
   const text = await queueCommentaryLlm(ball);
   if (!text) return { text: fallbackCommentary(ball), source: 'fallback' };
   return { text, source: 'ai' };

@@ -402,6 +402,7 @@ export interface CommentaryItemDto {
   isBoundary: boolean;
   isExtra: boolean;
   text: string;
+  source: string;
   score: { runs: number; wickets: number; overs: string };
   batterName: string;
   bowlerName: string;

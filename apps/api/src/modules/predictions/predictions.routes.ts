@@ -22,7 +22,7 @@ predictionsRouter.post(
     const { id } = req.params;
     const body = submitSchema.parse(req.body);
     const userId = (req as any).user.id;
-    const result = await ctrl.submit(id, userId, body.innings, body.over, body.bucket);
+    const result = await ctrl.submit(id, userId, body.innings, body.over, body.bucket, body.cycleId);
     res.status(201).json(result);
   }),
 );

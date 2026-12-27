@@ -140,6 +140,36 @@ class RedisService {
     }
   }
 
+  /** Atomic sliding-window rate limiter (Redis sorted set). Returns null when Redis is unavailable. */
+  async slidingWindowLimit(key: string, windowMs: number, max: number): Promise<{ allowed: boolean; count: number } | null> {
+    const client = this.readyClient();
+    if (!client) return null;
+    try {
+      const now = Date.now();
+      const member = `${now}-${Math.random().toString(36).slice(2)}`;
+      const script = `
+        local key = KEYS[1]
+        local now = tonumber(ARGV[1])
+        local window = tonumber(ARGV[2])
+        local max = tonumber(ARGV[3])
+        local member = ARGV[4]
+        redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+        local count = redis.call('ZCARD', key)
+        if count >= max then
+          return count
+        end
+        redis.call('ZADD', key, now, member)
+        redis.call('PEXPIRE', key, window)
+        return count + 1
+      `;
+      const result = await client.eval(script, { keys: [key], arguments: [String(now), String(windowMs), String(max), member] });
+      const count = Number(result);
+      return { allowed: count <= max, count };
+    } catch {
+      return null;
+    }
+  }
+
   async incr(key: string, ttlSeconds: number): Promise<number | null> {
     const client = this.readyClient();
     if (!client) return null;
