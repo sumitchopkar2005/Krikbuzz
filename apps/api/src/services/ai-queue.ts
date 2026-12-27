@@ -11,12 +11,12 @@ function redisConnection() {
     host: parsed.hostname,
     port: Number(parsed.port || 6379),
     ...(parsed.password ? { password: parsed.password } : {}),
-    maxRetriesPerRequest: null as null,
+    maxRetriesPerRequest: 1,
   };
 }
 
 export function getCommentaryQueue(): Queue | null {
-  if (!process.env.REDIS_URL) return null;
+  if (process.env.REDIS_ENABLED === 'false') return null;
   if (!commentaryQueue) {
     commentaryQueue = new Queue('ai-commentary', { connection: redisConnection() });
     commentaryQueue.on('error', (err) => logger.warn({ err: err.message }, 'commentary queue error'));
@@ -25,7 +25,7 @@ export function getCommentaryQueue(): Queue | null {
 }
 
 export function getSummaryQueue(): Queue | null {
-  if (!process.env.REDIS_URL) return null;
+  if (process.env.REDIS_ENABLED === 'false') return null;
   if (!summaryQueue) {
     summaryQueue = new Queue('ai-summary', { connection: redisConnection() });
     summaryQueue.on('error', (err) => logger.warn({ err: err.message }, 'summary queue error'));

@@ -1,5 +1,8 @@
 'use client';
 
+import * as React from 'react';
+import { apiFetch } from '@/lib/api';
+import type { MatchListItemDto, TeamDto } from '@krikbuzz/contracts';
 import Link from 'next/link';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -31,6 +34,7 @@ export default function AdminMatchesPage() {
         }
       />
 
+      <Fixtures matches={matches} refresh={() => void refetch()} />
       {isError && !data ? (
         <ErrorState title="We could not load matches" message={errorMessage(error)} onRetry={() => void refetch()} />
       ) : isLoading ? (
@@ -107,4 +111,50 @@ export default function AdminMatchesPage() {
       )}
     </div>
   );
+}
+
+function Fixtures({matches,refresh}:{matches:MatchListItemDto[];refresh:()=>void}) {
+  const [teams,setTeams] = React.useState<TeamDto[]>([]);
+  const [id,choose] = React.useState('');
+  const [notice,setNotice] = React.useState('');
+  const [busy,setBusy] = React.useState(false);
+  const match = matches.find(m=>m.id===id);
+  React.useEffect(()=>{void apiFetch<{teams:TeamDto[]}>('/api/admin/teams').then(data=>setTeams(data.teams)).catch(e=>setNotice(errorMessage(e)));},[]);
+  async function save(data:unknown,step=false) {
+    setBusy(true);
+    try {
+      const path = step ? '/api/matches/'+encodeURIComponent(id)+'/simulate' : '/api/admin/matches'+(id?'/'+encodeURIComponent(id):'');
+      await apiFetch(path,{method:step||!id?'POST':'PATCH',body:data});
+      setNotice(step?'Delivery committed.':'Fixture saved.');
+      if(!step) choose('');
+      refresh();
+    } catch(e){setNotice(errorMessage(e));} finally {setBusy(false);}
+  }
+  const field='mt-1 block w-full rounded-md border border-border bg-card p-2';
+  const start=match?new Date(match.scheduledStart):null;
+  return <details className="mb-5 rounded-xl border border-border bg-card p-4 text-sm">
+    <summary className="cursor-pointer font-semibold">Schedule or manage a T20 fixture</summary>
+    <select aria-label="Select fixture" className={field} value={id} onChange={e=>{choose(e.target.value);setNotice('');}}>
+      <option value="">Create a fixture</option>
+      {matches.filter(m=>m.id!=='demo' && ['upcoming','live','innings_break'].includes(m.status)).map(m=><option value={m.id} key={m.id}>{m.title}</option>)}
+    </select>
+    {(!id || match?.status==='upcoming') && <form key={id} className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={e=>{
+      e.preventDefault();
+      const data=Object.fromEntries(new FormData(e.currentTarget));
+      void save({...data,scheduledStart:new Date(String(data.scheduledStart)).toISOString()});
+    }}>
+      <label>Title<input required minLength={3} maxLength={120} className={field} name="title" defaultValue={match?.title}/></label>
+      <label>Venue<input required className={field} name="venue" defaultValue={match?.venue}/></label>
+      {(['homeTeam','awayTeam'] as const).map(side=><label key={side}>{side==='homeTeam'?'Home':'Away'}
+        <select required name={side+'Id'} defaultValue={match?.[side].id ?? ''} className={field}>
+          <option value="">Choose team</option>{teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+        </select></label>)}
+      <label>Local start<input required type="datetime-local" name="scheduledStart" className={field}
+        defaultValue={start?new Date(start.getTime()-start.getTimezoneOffset()*60000).toISOString().slice(0,16):''}/></label>
+      <div className="flex flex-wrap items-end gap-2"><Button disabled={busy}>Save fixture</Button>
+        {id && <Button type="button" variant="outline" disabled={busy} onClick={()=>{if(confirm('Cancel this fixture?')) void save({status:'ABANDONED'});}}>Cancel fixture</Button>}</div>
+    </form>}
+    {match && <Button className="mt-3" disabled={busy} onClick={()=>void save({},true)}>Simulate one delivery</Button>}
+    <p role="status" className="mt-2">{notice}</p>
+  </details>;
 }

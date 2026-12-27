@@ -1,3 +1,5 @@
+> Historical record. For current status see the [latest assessment](final-assessment-report.md).
+
 # Phase 2 and Phase 3 completion report
 
 ## Summary

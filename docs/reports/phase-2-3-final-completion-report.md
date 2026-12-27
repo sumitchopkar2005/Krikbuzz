@@ -1,3 +1,5 @@
+> Historical record. For current status see the [latest assessment](final-assessment-report.md).
+
 # Phase 2 and Phase 3 final completion report
 
 Date: 2026-12-27. Base commit: `5981548`. Verified code/verification commit: see final hand-off message.

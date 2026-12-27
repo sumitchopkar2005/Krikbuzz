@@ -1,0 +1,46 @@
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+  redis:
+    ports: !reset []
+  web:
+    ports: !reset []
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: ''
+        NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS: 'false'
+  nginx:
+    ports: !reset []
+  migrate:
+    environment: &secure
+      JWT_SECRET: ${JWT_SECRET:?Set a signing secret}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Set an admin password}
+      SEED_FAN_PASSWORD: ${SEED_FAN_PASSWORD:?Set a fan password}
+      COOKIE_SECURE: 'true'
+      WEB_ORIGIN: https://${SITE_HOST:?Set a DNS hostname}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?Set the VAPID public key}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?Set the VAPID private key}
+  api-1:
+    environment: *secure
+  api-2:
+    environment: *secure
+  simulator:
+    environment: *secure
+  worker:
+    environment: *secure
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [nginx, web]
+    environment:
+      SITE_HOST: ${SITE_HOST:?Set a DNS hostname}
+    ports: ['80:80', '443:443']
+    volumes:
+      - ./infrastructure/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

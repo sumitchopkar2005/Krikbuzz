@@ -30,7 +30,7 @@ interface Connection {
   attempt: number;
   reconnectTimer: number | null;
   channel: BroadcastChannel | null;
-  seen: Set<number>;
+
 }
 
 const connections = new Map<string, Connection>();
@@ -81,9 +81,7 @@ export function getWsState(matchId: string): WsState {
  */
 export function primeLastSeq(matchId: string, seq: number): void {
   if (!Number.isFinite(seq) || seq < 0) return;
-  if (seq > getLastSeq(matchId)) setLastSeq(matchId, seq);
-  const conn = connections.get(matchId);
-  if (conn && seq > conn.lastSeq) conn.lastSeq = seq;
+  if (!connections.has(matchId)) setLastSeq(matchId, seq);
 }
 
 function emit(conn: Connection, event: WsEnvelope): void {
@@ -117,8 +115,8 @@ function scheduleReconnect(conn: Connection): void {
 function applyEvent(conn: Connection, event: WsEnvelope): void {
   if (event.type === 'synced') {
     if (typeof event.lastSeq === 'number' && event.lastSeq > conn.lastSeq) {
-      conn.lastSeq = event.lastSeq;
-      setLastSeq(conn.matchId, conn.lastSeq);
+      conn.ws?.close(4001, 'incomplete replay');
+      return;
     }
     conn.attempt = 0;
     setState(conn, 'live');
@@ -126,13 +124,13 @@ function applyEvent(conn: Connection, event: WsEnvelope): void {
     return;
   }
   if (event.type === 'ball' && typeof event.seq === 'number') {
-    if (conn.seen.has(event.seq)) return;
-    conn.seen.add(event.seq);
-    // Gap detection: keep the highest contiguous sequence, but never block display.
-    if (event.seq > conn.lastSeq) {
-      conn.lastSeq = event.seq;
-      setLastSeq(conn.matchId, conn.lastSeq);
+    if (event.seq <= conn.lastSeq) return;
+    if (event.seq !== conn.lastSeq + 1) {
+      conn.ws?.close(4001, 'sequence gap');
+      return;
     }
+    conn.lastSeq = event.seq;
+    setLastSeq(conn.matchId, conn.lastSeq);
     emit(conn, event);
     return;
   }
@@ -142,7 +140,7 @@ function applyEvent(conn: Connection, event: WsEnvelope): void {
 function connect(conn: Connection): void {
   if (conn.ws && (conn.ws.readyState === WebSocket.OPEN || conn.ws.readyState === WebSocket.CONNECTING)) return;
   setState(conn, conn.attempt > 0 ? 'reconnecting' : 'connecting');
-  const since = conn.lastSeq || getLastSeq(conn.matchId);
+  const since = conn.lastSeq;
   const url = `${wsBaseUrl()}/ws?matchId=${encodeURIComponent(conn.matchId)}&since=${since}`;
   let ws: WebSocket;
   try {
@@ -192,16 +190,13 @@ function getOrCreate(matchId: string): Connection {
     attempt: 0,
     reconnectTimer: null,
     channel,
-    seen: new Set<number>(),
+
   };
   if (channel) {
     channel.onmessage = (message) => {
       const event = message.data as WsEnvelope;
       if (event && event.type === 'ball' && typeof event.seq === 'number') {
-        if (event.seq <= conn!.lastSeq) return;
-        conn!.lastSeq = event.seq;
-        setLastSeq(matchId, event.seq);
-        emit(conn!, event);
+        if (event.seq === conn!.lastSeq + 1) applyEvent(conn!, event);
       } else if (event && event.type) {
         emit(conn!, event);
       }

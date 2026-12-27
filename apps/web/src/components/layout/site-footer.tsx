@@ -100,8 +100,8 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-white/10">
         <div className="page-container flex flex-col gap-2 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 Krikbuzz Live · Phase 1 · Built for cricket fans.</p>
-          <p>Simulated T20 cricket · Phase 1 foundation</p>
+          <p>© 2026 Krikbuzz Live · Built for cricket fans.</p>
+          <p>Simulated T20 cricket · Ball by ball</p>
         </div>
       </div>
     </footer>

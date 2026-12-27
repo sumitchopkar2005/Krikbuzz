@@ -25,7 +25,7 @@ chatRouter.get(
   '/:id/chat',
   asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const limit = Number(req.query.limit || 50);
+    const limit = z.coerce.number().int().min(1).max(100).parse(req.query.limit ?? 50);
     const result = await svc.getChatHistory(id, undefined, limit);
     res.status(200).json({ messages: result });
   }),
@@ -37,7 +37,7 @@ chatRouter.post(
   asyncHandler(async (req, res) => {
     const { messageId } = req.params;
     const userId = (req as any).user.id;
-    const result = await svc.reportMessage(messageId, userId, req.body?.reason);
+    const result = await svc.reportMessage(messageId, userId, z.string().trim().max(200).optional().parse(req.body?.reason));
     res.status(200).json(result);
   }),
 );
@@ -81,7 +81,7 @@ chatRouter.post(
   authenticate,
   requireRole('admin'),
   asyncHandler(async (req, res) => {
-    res.status(200).json(await svc.liftRestriction((req as any).user.id, req.params.userId, 'unmute'));
+    res.status(200).json(await svc.liftRestriction((req as any).user.id, req.params.userId, 'unmute', req.params.id));
   }),
 );
 

@@ -4,8 +4,8 @@ Krikbuzz Live is a production-style live cricket scoring, prediction, chat and A
 
 ## Live application
 
-- Public HTTPS URL: https://students-launches-accordance-matched.trycloudflare.com
-- WebSocket endpoint: wss://students-launches-accordance-matched.trycloudflare.com/ws?matchId=demo&since=<seq>
+The old tunnel is offline. See [deployment and verification](docs/RELEASE.md).
+
 - API base: same origin, under `/api`
 - Permanent demo match: `demo` (always available)
 
@@ -29,7 +29,7 @@ Browser
             -> PostgreSQL
             -> Redis (pub/sub, queues, counters)
             -> BullMQ AI worker
-Simulator -> API -> Redis pub/sub -> WebSocket clients
+Simulator -> PostgreSQL transaction + outbox -> Redis pub/sub -> WebSocket clients
 ```
 
 Key design points:
@@ -38,7 +38,7 @@ Key design points:
 - WebSocket connections are balanced across `api-1` and `api-2`.
 - Live balls are published after the database transaction commits.
 - Reconnect uses `since=<lastSeq>` and ordered replay from PostgreSQL.
-- AI work runs in BullMQ workers and never blocks live ball delivery.
+- Commentary and summary work runs in BullMQ workers after delivery commit.
 
 ## Technology stack
 
@@ -46,8 +46,8 @@ Key design points:
 - API: Express, TypeScript, Prisma, Zod, BullMQ
 - Database: PostgreSQL
 - Cache/queues/realtime: Redis
-- AI: configurable provider/model, default Gemini `gemini-3.5-flash-lite`
-- Infrastructure: Docker Compose, Nginx, Cloudflare quick tunnel for the public URL
+- AI: configurable provider/model, set your provider and authorised model explicitly
+- Infrastructure: Docker Compose, Nginx, Caddy for HTTPS
 - Tests: Vitest, Playwright, custom WebSocket load scripts
 
 ## Local setup
@@ -55,7 +55,10 @@ Key design points:
 ```bash
 cp .env.example .env  # or edit the existing .env
 pnpm install
-pnpm --filter @krikbuzz/database prisma migrate deploy
+docker compose up -d postgres redis
+pnpm build:packages
+pnpm db:migrate
+pnpm db:seed
 pnpm dev
 ```
 
@@ -66,6 +69,8 @@ Local services:
 - Direct API replicas: http://localhost:4001 and http://localhost:4002 (if exposed)
 
 ## Docker
+
+Use WEB_ORIGIN=http://localhost:4000, NEXT_PUBLIC_API_URL= and NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS=false for gateway builds. Set unique credentials before first seed.
 
 ```bash
 docker compose up -d --build
@@ -102,7 +107,7 @@ Important variables:
 - Match centre: `/api/matches/:publicId`
 - WebSocket: `/ws?matchId=demo&since=<seq>`
 
-WebSocket messages include `synced`, `ball`, `commentary.created`, `innings.summary`, `chat.message` and `prediction.*`.
+WebSocket messages include `synced`, `ball`, `commentary.created`, `innings.summary`, `chat` and `leaderboard.updated`.
 
 ## AI grounding
 
@@ -120,51 +125,23 @@ The semantic validator rejects:
 - batting figures attributed to the bowler, or bowling figures attributed to the batter
 - run rates that differ from the fact
 
-Stored AI summaries that failed this validation were regenerated as deterministic fallback summaries. Unsupported questions and prompt-injection attempts are refused or answered only from the retrieved facts.
+Ask accepts supported questions and selects complete verified sentences. Summary lines must match the supplied team, batter and bowler choices.
 
 ## Prediction scoring
 
-- Predictions lock at the configured ball/over boundary.
-- Only the prediction owner can change their own prediction before lock.
-- Scoring and leaderboard updates are server-side.
-- Race conditions are handled with database transactions and row-level checks.
+- The first delivery locks the over, including a wide or no-ball. A fan gets one pick per cycle, innings and over.
+- Exact, adjacent and opposite buckets earn 10, 3 and 0 points respectively. Incomplete overs are cancelled.
 
-## Testing commands
+## Verification
 
-```bash
-pnpm test
-pnpm lint
-pnpm typecheck
-pnpm build
-pnpm test:e2e
-node tests/load/ws-distributed.cjs 50 8000
-```
+Run pnpm test with TEST_DATABASE_URL pointing at a disposable database. Its tables are cleared.
+Run pnpm typecheck, pnpm lint, pnpm build and pnpm audit --prod.
+Set E2E_BASE_URL and E2E_ADMIN_PASSWORD / E2E_FAN_PASSWORD for pnpm test:e2e.
+Use BASE_URL=https://your-host node tests/load/ws-distributed.cjs 50 60000 from a clock-synchronised client.
 
-## Measured performance
+See the [current evidence and limitations](docs/reports/final-assessment-report.md), [deployment guide](docs/RELEASE.md), [database design](docs/database-design.md) and [architecture](docs/architecture/system-architecture.md).
 
-Distributed WebSocket test through the public URL:
+## Screenshots
 
-- 50 clients: connected 50/50, 0 missing, 0 duplicates, 0 out-of-order deliveries, maximum delivery latency 374 ms.
-- 100 clients: 100/100 coverage, p95 2133 ms through the public tunnel.
-- 250 clients: 200/250 coverage through the public tunnel; local Nginx capacity is higher.
-
-Local Nginx results from the earlier verification:
-
-- 50/100/250/500 clients all had 0 missing, duplicate or out-of-order deliveries.
-- Maximum delivery latency: 6 ms (50), 10 ms (100), 26 ms (250), 50 ms (500).
-
-## Deployment
-
-- Public URL: https://students-launches-accordance-matched.trycloudflare.com
-- TLS termination: Cloudflare quick tunnel in front of local Docker Nginx
-- Nginx proxies `/`, `/api` and `/ws` on the same origin
-- PostgreSQL and Redis use named Docker volumes
-- API has two replicas with health checks
-- Admin password is rotated away from the default and demo credentials are hidden
-
-## Known limitations
-
-- The public URL uses a Cloudflare quick tunnel; it is suitable for evaluation but not a permanent production domain.
-- The configured Gemini free tier allows 500 requests/day. Sustainable every-ball AI commentary needs a paid provider tier or self-hosted model.
-- Real microphone speech and audible answer playback were verified at the browser API level; physical microphone hardware and speaker playback were not tested in this environment.
-- OS-level notification click opening a new tab was verified through the service worker handler; a physical click on an OS notification was not automated.
+![Match centre](docs/reports/screenshots/04-match-live-dark.png)
+![Mobile predictions](docs/reports/screenshots/26-mobile-predictions-dark.png)

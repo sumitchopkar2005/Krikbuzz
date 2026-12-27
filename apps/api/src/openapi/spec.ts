@@ -1,5 +1,5 @@
 /**
- * OpenAPI 3.0 description of the Krikbuzz Live Phase 1 API.
+ * OpenAPI 3.0 description of the Krikbuzz Live API.
  * Served at GET /api/openapi.json and rendered at GET /api/docs.
  */
 
@@ -104,13 +104,1348 @@ const authResponse = {
   },
 };
 
+const supplementalPaths = {
+  "/api/ai/status": {
+    "get": {
+      "summary": "GET /api/ai/status",
+      "tags": [
+        "ai"
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/openapi.json": {
+    "get": {
+      "summary": "GET /api/openapi.json",
+      "tags": [
+        "openapi.json"
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/admin/ws/metrics": {
+    "get": {
+      "summary": "GET /api/admin/ws/metrics",
+      "tags": [
+        "Admin"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/admin/analytics": {
+    "get": {
+      "summary": "GET /api/admin/analytics",
+      "tags": [
+        "Admin"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/admin/chat/reports": {
+    "get": {
+      "summary": "GET /api/admin/chat/reports",
+      "tags": [
+        "Admin"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/admin/ai/metrics": {
+    "get": {
+      "summary": "GET /api/admin/ai/metrics",
+      "tags": [
+        "Admin"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/admin/operations": {
+    "get": {
+      "summary": "GET /api/admin/operations",
+      "tags": [
+        "Admin"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "q",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/admin/jobs/{queue}/{job}/retry": {
+    "post": {
+      "summary": "POST /api/admin/jobs/{queue}/{job}/retry",
+      "tags": [
+        "Admin"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "queue",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "job",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/admin/matches": {
+    "post": {
+      "summary": "POST /api/admin/matches",
+      "tags": [
+        "Admin"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "venue": {
+                  "type": "string"
+                },
+                "homeTeamId": {
+                  "type": "string"
+                },
+                "awayTeamId": {
+                  "type": "string"
+                },
+                "scheduledStart": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "title",
+                "venue",
+                "homeTeamId",
+                "awayTeamId",
+                "scheduledStart"
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/admin/matches/{id}": {
+    "patch": {
+      "summary": "PATCH /api/admin/matches/{id}",
+      "tags": [
+        "Admin"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "venue": {
+                      "type": "string"
+                    },
+                    "homeTeamId": {
+                      "type": "string"
+                    },
+                    "awayTeamId": {
+                      "type": "string"
+                    },
+                    "scheduledStart": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "venue",
+                    "homeTeamId",
+                    "awayTeamId",
+                    "scheduledStart"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ABANDONED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/win-probability": {
+    "get": {
+      "summary": "GET /api/matches/{id}/win-probability",
+      "tags": [
+        "matches"
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cycleId",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/summary": {
+    "get": {
+      "summary": "GET /api/matches/{id}/summary",
+      "tags": [
+        "matches"
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cycleId",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/ask": {
+    "post": {
+      "summary": "POST /api/matches/{id}/ask",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "question"
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "answer"
+                ]
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/chat": {
+    "post": {
+      "summary": "POST /api/matches/{id}/chat",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "text"
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    },
+    "get": {
+      "summary": "GET /api/matches/{id}/chat",
+      "tags": [
+        "matches"
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/chat/{messageId}/report": {
+    "post": {
+      "summary": "POST /api/matches/{id}/chat/{messageId}/report",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "messageId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/chat/{messageId}": {
+    "delete": {
+      "summary": "DELETE /api/matches/{id}/chat/{messageId}",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "messageId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/chat/users/{userId}/mute": {
+    "post": {
+      "summary": "POST /api/matches/{id}/chat/users/{userId}/mute",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/chat/users/{userId}/suspend": {
+    "post": {
+      "summary": "POST /api/matches/{id}/chat/users/{userId}/suspend",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/chat/users/{userId}/unmute": {
+    "post": {
+      "summary": "POST /api/matches/{id}/chat/users/{userId}/unmute",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/chat/users/{userId}/unsuspend": {
+    "post": {
+      "summary": "POST /api/matches/{id}/chat/users/{userId}/unsuspend",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/predictions": {
+    "post": {
+      "summary": "POST /api/matches/{id}/predictions",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "innings": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2
+                },
+                "over": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 50
+                },
+                "bucket": {
+                  "type": "string",
+                  "enum": [
+                    "0-5",
+                    "6-10",
+                    "11+"
+                  ]
+                },
+                "cycleId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "innings",
+                "over",
+                "bucket"
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/leaderboard": {
+    "get": {
+      "summary": "GET /api/matches/{id}/leaderboard",
+      "tags": [
+        "matches"
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cycleId",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "required": [
+                  "entries"
+                ]
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/matches/{id}/predictions/me": {
+    "get": {
+      "summary": "GET /api/matches/{id}/predictions/me",
+      "tags": [
+        "matches"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/push/vapid-public-key": {
+    "get": {
+      "summary": "GET /api/push/vapid-public-key",
+      "tags": [
+        "push"
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/push/subscribe": {
+    "post": {
+      "summary": "POST /api/push/subscribe",
+      "tags": [
+        "push"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "endpoint": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "p256dh": {
+                  "type": "string"
+                },
+                "auth": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "endpoint",
+                "p256dh",
+                "auth"
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/push/unsubscribe": {
+    "post": {
+      "summary": "POST /api/push/unsubscribe",
+      "tags": [
+        "push"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "endpoint": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "endpoint"
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  },
+  "/api/notifications/preferences": {
+    "get": {
+      "summary": "GET /api/notifications/preferences",
+      "tags": [
+        "notifications"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    },
+    "patch": {
+      "summary": "PATCH /api/notifications/preferences",
+      "tags": [
+        "notifications"
+      ],
+      "security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "wickets": {
+                  "type": "boolean"
+                },
+                "inningsEnd": {
+                  "type": "boolean"
+                },
+                "matchResult": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Success",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "default": {
+          "description": "Request rejected or service unavailable"
+        }
+      }
+    }
+  }
+};
+
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
     title: 'Krikbuzz Live API',
-    version: '1.0.0-phase1',
+    version: '1.1.0',
     description:
-      'Phase 1 API for Krikbuzz Live: authentication, teams and players, matches, sequenced ball replay, scorecards, deterministic commentary, statistics and admin operations. All match data is synthetic and produced by the built-in cricket engine.',
+      'API for Krikbuzz Live: authentication, teams and players, matches, sequenced ball replay, scorecards, AI commentary and fallback, statistics and admin operations. All match data is synthetic and produced by the built-in cricket engine.',
   },
   servers: [{ url: '/', description: 'Current host' }],
   tags: [
@@ -248,6 +1583,7 @@ export const openApiSpec = {
     },
   },
   paths: {
+    ...supplementalPaths,
     '/api/health': {
       get: {
         tags: ['Health'],

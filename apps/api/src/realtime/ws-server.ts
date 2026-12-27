@@ -36,7 +36,7 @@ function send(ws: WebSocket, data: unknown): boolean {
   if (ws.readyState !== WebSocket.OPEN) return false;
   try {
     if (ws.bufferedAmount > 1024 * 1024) return false;
-    ws.send(JSON.stringify(data));
+    ws.send(JSON.stringify(data), (err) => { if (err) ws.terminate(); });
     return true;
   } catch {
     return false;
@@ -57,6 +57,7 @@ async function replayBalls(client: WsClient, highWater: number): Promise<void> {
     if (balls.length === 0) break;
     for (const b of balls) {
       if (b.seq <= client.contiguousSeq) continue;
+      if (b.seq !== client.contiguousSeq + 1) throw new Error('Noncontiguous replay');
       const evt = {
         type: 'ball',
         seq: b.seq,
@@ -123,10 +124,11 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
   }
   const origin = req.headers.origin;
   if (origin) {
-    const allowed = new Set([process.env.WEB_ORIGIN || 'http://localhost:3000', 'http://localhost:3000', 'http://127.0.0.1:3000']);
-    const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0]?.trim();
-    const forwardedProto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0]?.trim();
-    if (forwardedHost) allowed.add(`${forwardedProto}://${forwardedHost}`);
+    const allowed = new Set([process.env.WEB_ORIGIN || 'http://localhost:3000']);
+    if (process.env.NODE_ENV !== 'production') {
+      allowed.add('http://localhost:3000');
+      allowed.add('http://127.0.0.1:3000');
+    }
     if (!allowed.has(origin)) {
       ws.close(1008, 'origin not allowed');
       return;
@@ -150,15 +152,52 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
   if (!clientsByMatch.has(matchId)) clientsByMatch.set(matchId, new Set());
   clientsByMatch.get(matchId)!.add(client);
 
+  ws.on('pong', () => { client.alive = true; });
+  ws.on('message', (raw) => {
+    if (raw.toString().length > MAX_PAYLOAD) {
+      ws.close(1009, 'payload too large');
+      return;
+    }
+    try {
+      const msg = JSON.parse(raw.toString());
+      if (msg && msg.type === 'ping') {
+        send(ws, { type: 'pong', ts: Date.now() });
+      }
+    } catch {
+      // ignore
+    }
+  });
+  let closed = false;
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    totalConnections = Math.max(0, totalConnections - 1);
+    clientsByMatch.get(matchId)?.delete(client);
+    // clean up redis subscription if no clients
+    const set = clientsByMatch.get(matchId);
+    if (!set || set.size === 0) {
+      clientsByMatch.delete(matchId);
+      const sub = redisSubscriberClients.get(matchId);
+      if (sub) {
+        try { sub.unsubscribe(); } catch {}
+        try { sub.disconnect(); } catch {}
+        redisSubscriberClients.delete(matchId);
+      }
+    }
+  };
+  ws.on('close', cleanup);
+  ws.on('error', cleanup);
   // establish subscription before capturing high-water mark
   await ensureRedisSubscription(matchId);
 
   const match = await prisma.match.findFirst({ where: { OR: [{ publicId: matchId }, { id: matchId }] }, select: { lastSeq: true } });
-  const highWater = Math.max(match?.lastSeq ?? 0, since);
+  if (!match || since > match.lastSeq) return ws.close(1008, 'invalid match or cursor');
+  const highWater = match.lastSeq;
 
   (async () => {
     try {
       await replayBalls(client, highWater);
+      if (client.contiguousSeq !== highWater || closed) return ws.close(1013, 'retry replay');
       // flush buffered live events
       const buffered = client.buffer.splice(0);
       // separate ball vs non-ball
@@ -192,37 +231,7 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
     }
   })();
 
-  ws.on('pong', () => { client.alive = true; });
-  ws.on('message', (raw) => {
-    if (raw.toString().length > MAX_PAYLOAD) {
-      ws.close(1009, 'payload too large');
-      return;
-    }
-    try {
-      const msg = JSON.parse(raw.toString());
-      if (msg && msg.type === 'ping') {
-        send(ws, { type: 'pong', ts: Date.now() });
-      }
-    } catch {
-      // ignore
-    }
-  });
-  const cleanup = () => {
-    totalConnections = Math.max(0, totalConnections - 1);
-    clientsByMatch.get(matchId)?.delete(client);
-    // clean up redis subscription if no clients
-    const set = clientsByMatch.get(matchId);
-    if (!set || set.size === 0) {
-      const sub = redisSubscriberClients.get(matchId);
-      if (sub) {
-        try { sub.unsubscribe(); } catch {}
-        try { sub.disconnect(); } catch {}
-        redisSubscriberClients.delete(matchId);
-      }
-    }
-  };
-  ws.on('close', cleanup);
-  ws.on('error', cleanup);
+
 }
 
 async function ensureRedisSubscription(matchId: string): Promise<void> {
@@ -251,12 +260,12 @@ async function ensureRedisSubscription(matchId: string): Promise<void> {
             seq: evt.seq,
             matchId: evt.matchId || matchId,
             cycleId: evt.cycleId,
-            innings: evt.ball?.inningsNumber ?? evt.innings,
+            innings: evt.ball?.innings ?? evt.ball?.inningsNumber ?? evt.innings,
             over: evt.ball?.over ?? evt.over,
             ballInOver: evt.ball?.ballInOver ?? evt.ballInOver,
             eventType: evt.ball?.eventType ?? evt.eventType,
             totalRuns: evt.ball?.totalRuns ?? evt.totalRuns,
-            score: evt.ball ? { runs: evt.ball.scoreRuns, wickets: evt.ball.scoreWickets, overs: evt.ball.scoreOvers } : evt.score,
+            score: evt.ball?.score ?? (evt.ball ? { runs: evt.ball.scoreRuns, wickets: evt.ball.scoreWickets, overs: evt.ball.scoreOvers } : evt.score),
             sentAt: Date.now(),
           };
         } else if (evt.type === 'chat' || evt.type === 'commentary.created' || evt.type === 'leaderboard.updated' || evt.type === 'innings.summary' || evt.type === 'match.completed') {
@@ -269,6 +278,7 @@ async function ensureRedisSubscription(matchId: string): Promise<void> {
         for (const c of set) {
           if (c.replaying) {
             if (c.buffer.length < MAX_BUFFER) c.buffer.push(forward);
+            else c.ws.close(1013, 'replay buffer full');
             continue;
           }
           if (forward.type === 'ball' && typeof forward.seq === 'number') {
@@ -342,12 +352,12 @@ export function attachWebSocketServer(server: Server): void {
   wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   server.on('upgrade', (req, socket, head) => {
     const url = req.url || '';
-    if (!url.startsWith('/ws')) {
+    if (url.split('?')[0] !== '/ws') {
       socket.destroy();
       return;
     }
     wss!.handleUpgrade(req, socket, head, (ws) => {
-      void handleConnection(ws, req);
+      void handleConnection(ws, req).catch(() => ws.close(1011, 'initialization failed'));
     });
   });
 
@@ -364,6 +374,11 @@ export function attachWebSocketServer(server: Server): void {
     }
   }, HEARTBEAT_MS);
   interval.unref();
+  const metrics = setInterval(() => {
+    const replica = process.env.API_REPLICA;
+    if (replica) void redisService.setJson('krikbuzz:ws:' + replica, getWsMetrics(), 15);
+  }, 4000);
+  metrics.unref();
 
   process.on('SIGTERM', () => {
     if (wss) wss.close();
@@ -377,4 +392,16 @@ export function getWsMetrics(): { totalConnections: number; matches: Record<stri
   const matches: Record<string, number> = {};
   for (const [m, set] of clientsByMatch.entries()) matches[m] = set.size;
   return { totalConnections, matches };
+}
+
+export async function clusterMetrics() {
+  const replica = process.env.API_REPLICA;
+  const local = getWsMetrics();
+  if (!replica) return { ...local, replicas: { local } };
+  const other = replica === 'api-1' ? 'api-2' : 'api-1';
+  const remote = await redisService.getJson<typeof local>('krikbuzz:ws:' + other);
+  const matches = { ...local.matches };
+  for (const [id, count] of Object.entries(remote?.matches ?? {})) matches[id] = (matches[id] ?? 0) + count;
+  return { totalConnections: local.totalConnections + (remote?.totalConnections ?? 0),
+    matches, replicas: { [replica]: local, [other]: remote } };
 }

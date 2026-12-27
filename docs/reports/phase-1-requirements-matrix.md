@@ -1,3 +1,5 @@
+> Historical record. For current status see the [latest assessment](final-assessment-report.md).
+
 # Phase 1 requirements matrix
 
 | Requirement | Status | Evidence |

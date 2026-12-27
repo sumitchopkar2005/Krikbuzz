@@ -160,6 +160,7 @@ export function useMatchFeed(matchId: string, options: { enabled?: boolean } = {
         void queryClient.invalidateQueries({ queryKey: queryKeys.match(matchId) });
         return;
       }
+      if (event.type === 'commentary.created') void queryClient.invalidateQueries({ queryKey: ['commentary', matchId] });
       if (event.type === 'chat' || event.type === 'commentary.created' || event.type === 'leaderboard.updated' || event.type === 'innings.summary') {
         void queryClient.invalidateQueries({ queryKey: ['chat', matchId] });
         void queryClient.invalidateQueries({ queryKey: ['leaderboard', matchId] });

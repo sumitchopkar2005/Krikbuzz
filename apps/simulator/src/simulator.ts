@@ -171,7 +171,7 @@ export class SimulatorDaemon {
       });
     }
 
-    await this.publisher.connect();
+    void this.publisher.connect();
     logger.info(
       { instanceId: this.instanceId, intervalMs: env.SIMULATOR_INTERVAL_MS, matchId: env.SIMULATOR_MATCH_ID },
       'Simulator leader started',

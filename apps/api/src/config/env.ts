@@ -45,7 +45,7 @@ const envSchema = z.object({
   COOKIE_SECURE: booleanString('false'),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(30),
   AUTH_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
-  APP_VERSION: z.string().default('1.0.0-phase1'),
+  APP_VERSION: z.string().default('1.1.0'),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

@@ -1,5 +1,7 @@
+import { DomainError } from '@krikbuzz/database';
 import { prisma } from '@krikbuzz/database';
-import webpush from 'web-push';
+import { createRequire } from 'node:module';
+const webpush: typeof import('web-push') = createRequire(__filename)('web-push');
 import { logger } from '../../logger';
 
 let vapidPublicKey: string | null = null;
@@ -26,16 +28,30 @@ export function getVapidPublicKey(): string {
   return ensureVapid().publicKey;
 }
 
-export async function subscribe(userId: string, endpoint: string, p256dh: string, auth: string) {
-  return prisma.pushSubscription.upsert({
-    where: { endpoint },
-    create: { userId, endpoint, p256dh, auth },
-    update: { userId, p256dh, auth },
-  });
+export function isPushEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === 'https:' && !url.port && !url.username && !url.password && !url.hash &&
+      url.pathname.length > 1 && ['fcm.googleapis.com', 'updates.push.services.mozilla.com',
+        'web.push.apple.com', 'wns.windows.com'].some(host => url.hostname === host ||
+          (host === 'wns.windows.com' && url.hostname.endsWith('.' + host)));
+  } catch { return false; }
 }
 
-export async function unsubscribe(endpoint: string) {
-  try { await prisma.pushSubscription.delete({ where: { endpoint } }); } catch {}
+export async function subscribe(userId: string, endpoint: string, p256dh: string, auth: string) {
+  if (!isPushEndpoint(endpoint)) throw new DomainError('INVALID_ENDPOINT', 'Unsupported push service', 400);
+  const existing = await prisma.pushSubscription.upsert({
+    where: { endpoint },
+    create: { userId, endpoint, p256dh, auth },
+    update: {},
+    select: { id: true, userId: true },
+  });
+  if (existing.userId !== userId) throw new DomainError('ENDPOINT_IN_USE', 'Subscription belongs to another account', 409);
+  return prisma.pushSubscription.update({ where: { id: existing.id }, data: { p256dh, auth }, select: { id: true } });
+}
+
+export async function unsubscribe(userId: string, endpoint: string) {
+  await prisma.pushSubscription.deleteMany({ where: { endpoint, userId } });
   return { ok: true };
 }
 
@@ -62,6 +78,7 @@ export async function dispatchPush(
   const subs = await prisma.pushSubscription.findMany({ where: { userId: { in: userIds } } });
   let sent = 0, failed = 0, removed = 0;
   for (const sub of subs) {
+    if (!isPushEndpoint(sub.endpoint)) { failed++; continue; }
     try {
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },

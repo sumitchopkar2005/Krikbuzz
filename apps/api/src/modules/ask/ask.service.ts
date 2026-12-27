@@ -2,41 +2,36 @@ import { prisma } from '@krikbuzz/database';
 import { DomainError } from '@krikbuzz/database';
 import { askMatch } from '../../services/ai';
 
-async function resolveMatch(identifier: string) {
-  const m = await prisma.match.findFirst({ where: { OR: [{ publicId: identifier }, { id: identifier }] } });
-  if (!m) throw new DomainError('MATCH_NOT_FOUND', 'Match not found', 404);
-  return m;
-}
 
 export async function ask(matchId: string, question: string): Promise<{ answer: string }> {
-  const match = await resolveMatch(matchId);
-  const cycle = await prisma.matchCycle.findFirst({ where: { matchId: match.id }, orderBy: { cycleNumber: 'desc' } });
+  const facts = await prisma.$transaction(async tx => {
+  const match = await tx.match.findFirst({ where: { OR: [{ publicId: matchId }, { id: matchId }] } });
+  if (!match) throw new DomainError('MATCH_NOT_FOUND', 'Match not found', 404);
+  const cycle = await tx.matchCycle.findFirst({ where: { matchId: match.id }, orderBy: { cycleNumber: 'desc' } });
   if (!cycle) throw new DomainError('NO_CYCLE', 'No cycle', 404);
   const state = cycle.state as any;
   const innings = state.innings?.[state.currentInningsIndex ?? 0];
-  const balls = await prisma.ball.findMany({ where: { cycleId: cycle.id }, orderBy: { seq: 'asc' } });
+  const balls = await tx.ball.findMany({ where: { cycleId: cycle.id }, orderBy: { seq: 'asc' } });
   const battingStats = innings
-    ? await prisma.battingStatistics.findMany({ where: { cycleId: cycle.id, inningsNumber: innings.number }, orderBy: { runs: 'desc' }, take: 3 })
+    ? await tx.battingStatistics.findMany({ where: { cycleId: cycle.id, inningsNumber: innings.number }, orderBy: { runs: 'desc' }, take: 3 })
     : [];
   const bowlingStats = innings
-    ? await prisma.bowlingStatistics.findMany({ where: { cycleId: cycle.id, inningsNumber: innings.number }, orderBy: [{ wickets: 'desc' }, { runsConceded: 'asc' }], take: 3 })
+    ? await tx.bowlingStatistics.findMany({ where: { cycleId: cycle.id, inningsNumber: innings.number }, orderBy: [{ wickets: 'desc' }, { runsConceded: 'asc' }], take: 3 })
     : [];
   const playerIds = [...new Set([...battingStats.map((b) => b.playerId), ...bowlingStats.map((b) => b.playerId)])];
-  const players = playerIds.length ? await prisma.player.findMany({ where: { id: { in: playerIds } }, select: { id: true, fullName: true } }) : [];
+  const players = playerIds.length ? await tx.player.findMany({ where: { id: { in: playerIds } }, select: { id: true, fullName: true } }) : [];
   const nameOf = new Map(players.map((p) => [p.id, p.fullName]));
 
   const inningsBalls = innings ? balls.filter((b) => b.inningsNumber === innings.number) : [];
   const currentOver = inningsBalls.filter((b) => b.over === (innings?.legalBalls ? Math.floor(innings.legalBalls / 6) + 1 : 1));
-  const lastOverNumber = Math.max(0, ...inningsBalls.map((b) => b.over));
-  const lastOverBalls = inningsBalls.filter((b) => b.over === lastOverNumber && b.legalBall);
+  const lastOverNumber = Math.floor((innings?.legalBalls ?? 0) / 6);
+  const lastOverBalls = inningsBalls.filter((b) => b.over === lastOverNumber);
   const lastOverRuns = lastOverBalls.reduce((s, b) => s + b.totalRuns, 0);
   const fours = inningsBalls.filter((b) => b.eventType === 'FOUR').length;
   const sixes = inningsBalls.filter((b) => b.eventType === 'SIX').length;
 
-  const partnership = state.partnerships?.find((p: any) => p.inningsNumber === innings?.number && p.unbroken) ||
-    (innings?.partnership ? { runs: innings.partnership.runs, balls: innings.partnership.balls } : null);
-
-  const facts = [
+  const partnership = innings?.partnerships?.find((p: { unbroken: boolean }) => p.unbroken);
+  return [
     `Match status: ${match.status}`,
     `Cycle: ${cycle.cycleNumber}`,
     `Innings: ${innings?.number}, score ${innings?.totalRuns}/${innings?.wickets} in ${Math.floor((innings?.legalBalls || 0) / 6)}.${(innings?.legalBalls || 0) % 6} overs`,
@@ -61,19 +56,34 @@ export async function ask(matchId: string, question: string): Promise<{ answer: 
       ? `Top bowlers: ${bowlingStats.map((b) => `${nameOf.get(b.playerId) || 'Bowler'} ${b.wickets} wicket(s) for ${b.runsConceded} runs`).join('; ')}`
       : '',
     `Boundaries in this innings: ${fours} fours and ${sixes} sixes`,
-    `Last completed over (over ${lastOverNumber}): ${lastOverRuns} runs`,
+    lastOverNumber ? `Last completed over (over ${lastOverNumber}): ${lastOverRuns} runs` : '',
     currentOver.length ? `Current over so far: ${currentOver.reduce((s, b) => s + b.totalRuns, 0)} runs` : '',
     `Total deliveries recorded in cycle: ${balls.length}`,
     `Last ball sequence number: ${match.lastSeq}`,
-    'If the question asks for information not listed in these facts, refuse to answer and say the information is not available in the recorded match data.',
-  ].filter(Boolean).join('\n');
-  const answer = await askMatch(question, facts);
-  // Entity/number grounding check: reject answers that invent numbers not in facts.
-  const allowedNumbers = new Set((facts.match(/\d+(?:\.\d+)?/g) || []).map((n) => n));
-  const answerNumbers = answer.match(/\d+(?:\.\d+)?/g) || [];
-  const invented = answerNumbers.filter((n) => !allowedNumbers.has(n));
-  if (invented.length > 0) {
-    return { answer: 'That information is not available in the recorded match data.' };
-  }
-  return { answer };
+  ].filter(Boolean);
+  }, { isolationLevel: 'RepeatableRead' });
+  const refusal = 'That information is not available in the recorded match data.';
+  const q = question.toLowerCase().trim().replace(/[?.!]+$/, '').replace(/^(what is |what's |who is |who's |show me |tell me |what was |how many |who has )?(the )?/, '');
+  const intents: [RegExp, string][] = [
+    [/^(current |live |match )?score( now| so far)?$/, 'Innings:'],
+    [/^(top scorer|top batter|leading run scorer|scored the most runs)$/, 'Top batters:'],
+    [/^(best bowler|top bowler|most wickets|taken the most wickets)$/, 'Top bowlers:'],
+    [/^(current )?run rate$/, 'Run rate:'],
+    [/^(required run rate|rrr)$/, 'Required run rate:'],
+    [/^(runs (needed|required)( to win)?)$/, 'Runs required'],
+    [/^target$/, 'Target:'],
+    [/^balls (left|remaining)$/, 'Balls remaining:'],
+    [/^(runs (were scored )?(in |off )(the )?)?(last|previous)( completed)? over( runs)?$/, 'Last completed'],
+    [/^(current |this )over( runs)?$/, 'Current over'],
+    [/^(current )?partnership$/, 'Current partnership'],
+    [/^(boundaries|fours|sixes)( so far)?$/, 'Boundaries'],
+  ];
+  const prefix = intents.find(([pattern]) => pattern.test(q))?.[1];
+  if (!prefix) return { answer: refusal };
+  const fact = facts.find(line => line.startsWith(prefix));
+  if (!fact || fact.endsWith('N/A')) return { answer: refusal };
+  // Only complete verified sentences may leave the service.
+  const variants = [fact, 'In this match, ' + fact, 'Recorded figures: ' + fact];
+  const selected = await askMatch(question, variants.join('\n'));
+  return { answer: variants.includes(selected) ? selected : fact };
 }

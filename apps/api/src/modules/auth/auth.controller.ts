@@ -55,7 +55,7 @@ function assertTrustedOrigin(req: Request, fromCookie: boolean): void {
   if (!origin) return;
   const allowed = new Set([env.WEB_ORIGIN]);
   // Same-origin requests through Nginx (local or the public tunnel) are always allowed.
-  if (req.headers.host) {
+  if (env.NODE_ENV !== 'production' && req.headers.host) {
     allowed.add(`http://${req.headers.host}`);
     allowed.add(`https://${req.headers.host}`);
   }

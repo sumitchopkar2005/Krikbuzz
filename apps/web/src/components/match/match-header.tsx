@@ -20,22 +20,22 @@ function TeamBlock({ team, match, align }: { team: TeamDto; match: MatchDetailDt
         align === 'right' ? 'items-end text-right' : 'items-start text-left',
       )}
     >
-      <div className={cn('flex min-w-0 items-center gap-2 sm:gap-3', align === 'right' && 'flex-row-reverse')}>
-        <TeamCrest team={team} size="xl" className="bg-navy-800 ring-white/15" />
+      <div className={cn('flex w-full min-w-0 flex-col items-center gap-1 sm:flex-row sm:gap-3', align === 'right' && 'sm:flex-row-reverse')}>
+        <TeamCrest team={team} size="xl" className="size-11 bg-navy-800 ring-white/15 sm:size-14 lg:size-20" />
         <div className="min-w-0">
           <p className="hidden truncate font-display text-sm font-bold leading-tight text-white sm:block sm:text-xl">{team.name}</p>
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-300 sm:text-[11px] sm:text-slate-400">
+          <p className="text-center text-xs font-semibold uppercase tracking-wider text-slate-300 sm:text-left sm:text-[11px] sm:text-slate-400">
             {team.shortName}
-            {isBatting ? <span className="ml-2 text-pitch-300">Batting</span> : null}
+            {isBatting ? <span className="block text-[10px] text-pitch-300 lg:ml-2 lg:inline">Batting</span> : null}
           </p>
         </div>
       </div>
       {innings ? (
-        <p className="text-sm tabular-nums text-slate-300">
+        <p className="w-full text-center text-xs tabular-nums text-slate-300 sm:w-auto sm:text-sm">
           <span className="font-semibold text-white">
             {innings.totalRuns}/{innings.wickets}
           </span>{' '}
-          ({innings.overs} ov)
+          <span className="block lg:inline">({innings.overs} ov)</span>
         </p>
       ) : (
         <p className="text-xs text-slate-400">{match.status === 'upcoming' ? 'Squad announced' : 'Yet to bat'}</p>
@@ -87,7 +87,7 @@ export function MatchHeader({ feed }: { feed: MatchFeed }) {
         >
           <p className="font-display text-lg font-bold leading-none text-white">{ballHeadline(lastBall)}</p>
           <p className="mt-1 text-[11px] text-slate-300">
-            {lastBall.over}.{lastBall.ballInOver} · {lastBall.totalRuns} {lastBall.totalRuns === 1 ? 'run' : 'runs'} ·{' '}
+            Over {lastBall.over}, ball {lastBall.ballInOver} · {lastBall.totalRuns} {lastBall.totalRuns === 1 ? 'run' : 'runs'} ·{' '}
             {lastBall.score.runs}/{lastBall.score.wickets}
           </p>
         </div>
@@ -114,14 +114,14 @@ export function MatchHeader({ feed }: { feed: MatchFeed }) {
           </div>
         </div>
 
-        <h1 className="mt-4 truncate font-display text-lg font-bold leading-tight text-white sm:text-2xl">
+        <h1 className="mt-4 break-words font-display text-lg font-bold leading-tight text-white sm:text-2xl">
           {match.title}
         </h1>
 
         <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:mt-5 sm:gap-5">
           <TeamBlock team={match.homeTeam} match={match} align="left" />
 
-          <div className="min-w-[4.5rem] text-center sm:min-w-[11rem]">
+          <div className="min-w-0 max-w-[7rem] text-center sm:max-w-[11rem]">
             {isLive && live ? (
               <>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">

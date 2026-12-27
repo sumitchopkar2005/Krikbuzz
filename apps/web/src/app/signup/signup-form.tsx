@@ -191,7 +191,7 @@ export function SignupForm() {
             <li>• Control over live score auto-refresh</li>
           </ul>
           <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-            Notification preferences are stored for future phases; no emails or push notifications are sent in Phase 1.
+            You can enable wicket notifications in Settings.
           </p>
         </div>
       </div>

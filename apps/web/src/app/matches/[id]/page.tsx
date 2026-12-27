@@ -153,7 +153,7 @@ function LiveTab({ match }: { match: MatchDetailDto }) {
                         <p className="truncate text-sm font-medium">
                           {ballHeadline(ball)}
                           <span className="ml-2 text-xs font-normal text-muted-foreground">
-                            {ball.over}.{ball.ballInOver} · {ball.legalBall ? 'legal ball' : 'not a legal ball'}
+                            Over {ball.over}, ball {ball.ballInOver} · {ball.legalBall ? 'legal ball' : 'not a legal ball'}
                           </span>
                         </p>
                         <p className="text-[11px] text-muted-foreground">

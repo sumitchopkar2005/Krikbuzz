@@ -1,9 +1,10 @@
+import { reserveAiCall } from '@krikbuzz/database';
 import 'dotenv/config';
 import { Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { prisma } from '@krikbuzz/database';
 import pino from 'pino';
-import { validateSummaryHighlights, type SummaryFacts } from './summary-validation';
+import { summaryChoices, validateSummaryHighlights, type SummaryFacts } from './summary-validation';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
 
@@ -67,44 +68,13 @@ function dayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function totalBudgetKey(): string {
-  return `krikbuzz:ai:budget:${dayKey()}:total`;
-}
-
-function featureBudgetKey(feature: AIFeature): string {
-  return `krikbuzz:ai:budget:${dayKey()}:${feature}`;
-}
-
-async function readCounter(key: string): Promise<number> {
-  const raw = await metricsRedis.get(key).catch(() => null);
-  const value = raw ? Number(raw) : 0;
-  return Number.isFinite(value) ? value : 0;
-}
-
-async function incrementCounter(key: string): Promise<void> {
-  try {
-    await metricsRedis.incr(key);
-    await metricsRedis.expire(key, 90_000);
-  } catch {
-    // If Redis is down, budgets fail open; provider cooldown still protects calls.
-  }
-}
-
 async function reserveBudget(feature: AIFeature): Promise<boolean> {
   const limits = budgetLimits();
-  const [totalUsed, featureUsed] = await Promise.all([readCounter(totalBudgetKey()), readCounter(featureBudgetKey(feature))]);
-  const priorityReserve = limits.summary + limits.ask + limits.moderation;
-  if (totalUsed >= limits.total || featureUsed >= limits[feature]) {
-    await bumpMetric(`budget_denied_${feature}`);
-    return false;
-  }
-  if (feature === 'commentary' && totalUsed >= limits.total - priorityReserve) {
-    await bumpMetric('budget_denied_commentary_priority_reserve');
-    return false;
-  }
-  await incrementCounter(totalBudgetKey());
-  await incrementCounter(featureBudgetKey(feature));
-  return true;
+  const prefix = 'krikbuzz:ai:budget:' + dayKey() + ':';
+  const ceiling = limits.total - (feature === 'commentary' ? limits.summary + limits.ask + limits.moderation : 0);
+  const allowed = await metricsRedis.eval(reserveAiCall, 2, prefix + 'total', prefix + feature, ceiling, limits[feature]) === 1;
+  if (!allowed) await bumpMetric('budget_denied_' + feature);
+  return allowed;
 }
 
 const COOLDOWN_KEY = 'krikbuzz:ai:cooldown';
@@ -189,12 +159,11 @@ async function llmChat(messages: { role: string; content: string }[], json = fal
   if (!cfg.apiKey) throw new Error('AI_NOT_CONFIGURED');
   const cooldown = await getCooldown();
   if (cooldown) throw new Error('AI_COOLDOWN');
-  const allowed = await reserveBudget(feature);
-  if (!allowed) throw new Error('AI_BUDGET_EXHAUSTED');
-
   const maxAttempts = Math.max(1, Math.min(4, intEnv('AI_MAX_ATTEMPTS', 3)));
   let lastError: Error = new Error('AI_REQUEST_FAILED');
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const allowed = await reserveBudget(feature);
+    if (!allowed) throw new Error('AI_BUDGET_EXHAUSTED');
     try {
       await bumpMetric('llm_requests');
       if (cfg.provider === 'gemini' || cfg.provider === 'google') {
@@ -407,7 +376,8 @@ async function processCommentary(job: Job): Promise<void> {
       data: { matchId: internalMatchId, cycleId, seq, text: result.text, source: result.source },
     });
   } catch {
-    // Unique constraint: another worker already stored it.
+    // A concurrent worker may have won. Retry all other storage failures.
+    if (!(await prisma.aICommentary.findUnique({ where: { matchId_seq: { matchId: internalMatchId, seq } } }))) throw new Error('Commentary storage failed');
     return;
   }
   await publisher.publish(`krikbuzz:events:match:${matchPublicId}`, JSON.stringify({
@@ -438,14 +408,14 @@ async function generateSummary(facts: SummaryFacts): Promise<{ highlights: strin
           content:
             'You are a cricket analyst. Return JSON only with key "highlights": an array of exactly 3 concise sentences. Use only the provided verified facts. Only state the top scorer runs for the top scorer, the best bowler figures for that bowler, and the team score and run rate with the team. Never mention fours, sixes, boundaries or extras. Never attribute a figure to a different person than the facts state.',
         },
-        { role: 'user', content: text },
+        { role: 'user', content: text + ' Choose one sentence from each group and return exactly those three sentences in order: ' + JSON.stringify(summaryChoices(facts)) },
       ],
       true,
       'summary',
     );
     const parsed = JSON.parse(out);
     const arr = Array.isArray(parsed) ? parsed : parsed.highlights;
-    if (!Array.isArray(arr) || arr.length < 3) throw new Error('Invalid summary shape');
+    if (!Array.isArray(arr) || arr.length !== 3 || arr.some((line:unknown)=>typeof line !== 'string')) throw new Error('Invalid summary shape');
     const highlights = arr.slice(0, 3).map((item: unknown) => String(item).trim());
     const invalid = validateSummaryHighlights(highlights, facts);
     if (invalid) {
@@ -519,7 +489,7 @@ async function processSummary(job: Job): Promise<void> {
 
 async function main() {
   const connection = redisConnection();
-  const commentaryWorker = new Worker('ai-commentary', processCommentary, { connection, concurrency: 2 });
+  const commentaryWorker = new Worker('ai-commentary', processCommentary, { connection, concurrency: Math.max(1, Math.min(16, intEnv('AI_COMMENTARY_CONCURRENCY', 6))) });
   const summaryWorker = new Worker('ai-summary', processSummary, { connection, concurrency: 1 });
   for (const worker of [commentaryWorker, summaryWorker]) {
     worker.on('failed', (job, err) => {

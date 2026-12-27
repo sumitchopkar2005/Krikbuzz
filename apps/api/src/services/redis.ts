@@ -79,6 +79,16 @@ class RedisService {
     return this.connectPromise;
   }
 
+  async reserve(script: string, keys: string[], args: number[]): Promise<boolean> {
+    const client = this.readyClient();
+    if (!client) return false;
+    try {
+      return (await withTimeout(client.eval(script, { keys, arguments: args.map(String) }), 1500)) === 1;
+    } catch {
+      return false;
+    }
+  }
+
   private readyClient(): RedisClient | null {
     return this.client && this.client.isReady ? this.client : null;
   }
@@ -131,12 +141,12 @@ class RedisService {
   /** Set a key only if it does not exist. Used for cross-instance idempotency. */
   async setIfAbsent(key: string, ttlSeconds: number): Promise<boolean> {
     const client = this.readyClient();
-    if (!client) return true;
+    if (!client) return false;
     try {
       const result = await client.set(key, '1', { NX: true, EX: ttlSeconds });
       return result === 'OK';
     } catch {
-      return true;
+      return false;
     }
   }
 
@@ -145,24 +155,24 @@ class RedisService {
     const client = this.readyClient();
     if (!client) return null;
     try {
-      const now = Date.now();
-      const member = `${now}-${Math.random().toString(36).slice(2)}`;
+      const member = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const script = `
         local key = KEYS[1]
-        local now = tonumber(ARGV[1])
-        local window = tonumber(ARGV[2])
-        local max = tonumber(ARGV[3])
-        local member = ARGV[4]
+        local clock = redis.call('TIME')
+        local now = tonumber(clock[1])*1000 + math.floor(tonumber(clock[2])/1000)
+        local window = tonumber(ARGV[1])
+        local max = tonumber(ARGV[2])
+        local member = ARGV[3]
         redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
         local count = redis.call('ZCARD', key)
         if count >= max then
-          return count
+          return max + 1
         end
         redis.call('ZADD', key, now, member)
         redis.call('PEXPIRE', key, window)
         return count + 1
       `;
-      const result = await client.eval(script, { keys: [key], arguments: [String(now), String(windowMs), String(max), member] });
+      const result = await client.eval(script, { keys: [key], arguments: [String(windowMs), String(max), member] });
       const count = Number(result);
       return { allowed: count <= max, count };
     } catch {

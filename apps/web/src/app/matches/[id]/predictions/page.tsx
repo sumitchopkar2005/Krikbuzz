@@ -1,5 +1,6 @@
 'use client';
 
+import { useMatchContext } from '@/components/match/match-context';
 import { useParams } from 'next/navigation';
 import * as React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,8 +33,13 @@ export default function PredictionsPage() {
   const params = useParams<{ id: string }>();
   const id = typeof params.id === 'string' ? decodeURIComponent(params.id) : '';
   const token = useAuthStore((s) => s.token);
-  const [innings, setInnings] = React.useState(1);
-  const [over, setOver] = React.useState(1);
+  const { match } = useMatchContext();
+  const innings = match?.currentInningsNumber ?? 1;
+  const recent = match?.live?.recentBalls.filter(b => b.innings === innings) ?? [];
+  const legal = match?.innings.find(i => i.number === innings)?.legalBalls ?? 0;
+  const over = Math.max(Math.ceil(legal / 6), ...recent.map(ball => ball.over)) + 1;
+  const cycleId = match?.currentCycle?.id;
+  const open = !!cycleId && match?.currentCycle?.status === 'live' && over <= match.oversPerInnings;
   const [bucket, setBucket] = React.useState<'0-5' | '6-10' | '11+'>('6-10');
   const [result, setResult] = React.useState<{ bucket: string; over: number } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -76,7 +82,7 @@ export default function PredictionsPage() {
     try {
       const data = await apiFetch<{ bucket: string; over: number }>(`/api/matches/${encodeURIComponent(id)}/predictions`, {
         method: 'POST',
-        body: { innings, over, bucket },
+        body: { innings, over, bucket, cycleId },
       });
       setResult(data);
       await loadBoard();
@@ -91,21 +97,16 @@ export default function PredictionsPage() {
       <Card>
         <CardHeader><CardTitle>Predict next over</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex flex-wrap gap-3">
-            <label className="text-sm">Innings
-              <input type="number" min={1} max={2} value={innings} onChange={(e) => setInnings(Number(e.target.value))} className="ml-2 w-16 rounded border border-border bg-card px-2 py-1" />
-            </label>
-            <label className="text-sm">Over
-              <input type="number" min={1} max={50} value={over} onChange={(e) => setOver(Number(e.target.value))} className="ml-2 w-16 rounded border border-border bg-card px-2 py-1" />
-            </label>
-          </div>
+          <p role="status" className="text-sm font-semibold">
+            {open ? `Innings ${innings} / Over ${over}` : 'Waiting for the next prediction window'}
+          </p>
           <div className="flex flex-wrap gap-2">
             {(['0-5', '6-10', '11+'] as const).map((b) => (
-              <Button key={b} variant={bucket === b ? 'default' : 'outline'} onClick={() => setBucket(b)}>{b} runs</Button>
+              <Button key={b} aria-pressed={bucket === b} variant={bucket === b ? 'default' : 'outline'} onClick={() => setBucket(b)}>{b} runs</Button>
             ))}
           </div>
-          <Button onClick={submit} disabled={!token}>Submit prediction</Button>
-          {!token ? <p className="text-xs text-muted-foreground">Sign in to predict. Predictions lock when the over starts.</p> : null}
+          <Button onClick={submit} disabled={!token || !open}>Submit prediction</Button>
+          {<p className="text-xs text-muted-foreground">{!token && 'Sign in to predict. '}Predictions lock when the over starts.</p>}
           {result ? <p className="text-sm text-accent">Accepted: {result.bucket} for over {result.over}</p> : null}
           {error ? <p className="text-sm text-red-500">{error}</p> : null}
           <p className="text-xs text-muted-foreground">Scoring: exact bucket 10 points, adjacent bucket 3 points, otherwise 0.</p>

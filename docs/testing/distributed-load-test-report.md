@@ -1,59 +1,38 @@
-# Distributed load, reconnect and recovery test report
+# WebSocket evidence ? 27 December 2026
 
-Date: 2026-12-27. Verified code commit: see final message (base `5981548`).
+The previous public hostname failed DNS resolution. No public latency certification is available. All results below are local. No previous assessment run is counted.
 
-## Environment
+The disposable environment used Nginx with two API upstreams, PostgreSQL, Redis, a simulator and BullMQ. API processes and the load generator shared Docker resources on one computer. Separate replicas were also running during some tests. The load generator used the host-published gateway. These runs are not independent regional clients.
 
-Docker Compose services: `postgres`, `redis`, `migrate`, `api-1`, `api-2`, `nginx`, `simulator`, `worker`, `web`.
-`/api/ready` reported `{"status":"ready","checks":{"database":true,"redis":true}}`.
-Nginx healthcheck was fixed to use `wget http://127.0.0.1/api/health` inside the container (the previous check ran `node`, which does not exist in the nginx image, so nginx stayed `unhealthy`). After the fix nginx reports `healthy`.
+## Results
 
-## WebSocket load through Nginx
+Each row had all clients connected and synchronised. Missing, globally missed, duplicate and sequence violations were zero in every row. Counts are fan-out messages. Replay is an additional connection from the lower cursor. All times are milliseconds.
 
-Script: `tests/load/ws-distributed.cjs <clients> <durationMs>` against `ws://127.0.0.1:4000/ws?matchId=demo&since=<lastSeq>`.
+|Run|Clients|Actual / expected|Replay|Mean|p95|p99|Max|Longest interval|Result|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+|Existing installation|50|400 / 400|8|98.6|170|173|173|2503|Pass|
+|Isolated initial|50|300 / 300|6|109.3|126|147|148|2502|Pass|
+|Isolated initial|100|600 / 600|6|102.5|117|119|119|2501|Pass|
+|Isolated initial|250|1500 / 1500|6|184.3|265|274|276|2502|Pass|
+|Isolated initial|500|3000 / 3000|6|433.3|1620|1665|1675|2503|Fail|
+|Concurrent verification, 60 s|50|1200 / 1200|24|435.5|911|1129|1130|2578|Fail|
+|Concurrent verification|500|2500 / 2500|5|1698.0|3873|3940|3961|5992|Fail|
+|Rebuilt API pair, 75 s|50|1500 / 1500|30|114.6|246|296|311|2503|Pass|
+|Rebuilt API pair|500|3000 / 3000|6|153.9|233|289|360|2508|Pass|
+|After initial Redis recovery|50|250 / 250|5|107.1|164|165|166|2502|Pass|
 
-| Clients | Connected / synced | Deliveries observed | Missing | Duplicates | Out-of-order | Coverage | Latency avg / p50 / p95 / p99 / max |
-|---:|---|---:|---:|---:|---:|---|---|
-| 50 | 50 / 50 | 5 (seq 15415–15419) | 0 | 0 | 0 | 50 / 50 | 3 / 3 / 5 / 5 / 6 ms |
-| 100 | 100 / 100 | 5 (seq 15421–15425) | 0 | 0 | 0 | 100 / 100 | 6 / 6 / 9 / 9 / 10 ms |
-| 250 | 250 / 250 | 6 (seq 15429–15434) | 0 | 0 | 0 | 250 / 250 | 12 / 13 / 21 / 25 / 26 ms |
-| 500 | 500 / 500 | 6 (seq 15435–15440) | 0 | 0 | 0 | 500 / 500 | 16 / 16 / 32 / 45 / 50 ms |
+## Interpretation
 
-All four runs passed with zero missing, duplicate or out-of-order deliveries. Minimum latency was 0 ms in each run.
+The 75-second test covered sequences 378?407. The harness reads lower and upper sequence watermarks after client sync and obtains the interval independently from the stored replay API. It waits for the deadline, compares each socket and reconnects one client. It exits nonzero on an empty interval, missing records or timestamps, negative latency, failed synchronisation, gaps, duplicates, ordering errors, maximum latency at least 1,000 ms or a measured interval over three seconds.
 
-Cross-instance fan-out (earlier 20-client check): api-1 had 11 connections, api-2 had 9 connections, confirming Nginx distributes connections and Redis Pub/Sub fans out to both replicas.
+Latency starts at the persisted delivery timestamp, which precedes transaction commit. It includes database work and is not an exact commit timestamp. Simulator cadence excludes initial and final partial intervals. The largest tested run is short, not a multi-hour soak. Concurrent load showed meaningful tail risk.
 
-## Reconnect replay and API instance restart
+At one mixed build/load sample the application container used 332.06% CPU and 940.2 MiB, PostgreSQL 1.27% and 174 MiB, Redis 0.62% and 5.035 MiB. After the final 500-client test the combined application container used 0.19% CPU and 807.3 MiB, PostgreSQL 0.01% and 299.7 MiB, Redis 0.44% and 6.926 MiB, Nginx 0% and 12.29 MiB. These samples are not peaks. Outbox backlog was zero at the end. A queue sample recorded zero waiting and failed commentary jobs. A separate snapshot found 416 demo balls and 416 stored fallback lines, zero AI lines.
 
-Test: two WebSocket clients through Nginx; `docker restart krikbuzz-api-1` while both were connected.
+## Reproduction
 
-Result:
+Run BASE_URL=https://your-authorised-host node tests/load/ws-distributed.cjs 50 75000 with the locked dependencies installed. Use a client with a synchronised clock and reserve an independent host. Collect container statistics throughout the run. Keep failed runs. Verify the public URL, WSS, reconnect and a sustained soak before sign-off.
 
-- Client 0 (on api-1): socket closed 1 time, reconnected with `since=<lastSeq>`, received `synced` again, received 7 / 7 expected deliveries, 0 missing, strictly ordered.
-- Client 1 (on api-2): stayed connected, 7 / 7 deliveries, 0 missing, ordered.
-- After restart `/api/ready` returned database and Redis ready again.
+## Fault checks
 
-This confirms failover through Nginx plus ordered replay of deliveries missed during the disconnect.
-
-## Redis interruption
-
-Test: `docker stop krikbuzz-redis`, wait, then `docker start krikbuzz-redis`.
-
-- Before: `/api/ready` → database true, redis true.
-- During outage: `/api/ready` → `status: not_ready`, database true, redis false; `GET /api/matches/demo` still returned HTTP 200.
-- After restart: `/api/ready` → ready (database + redis true).
-- Simulator resumed writing deliveries: match `lastSeq` advanced from 15487 to 15489 within 5 s while status stayed `live`.
-- Outbox recovery publisher (`outbox-publisher.ts`) republishes events that failed to publish during the outage.
-
-## Worker and AI metrics at final snapshot
-
-- Worker online with heartbeat.
-- Queues: `ai-commentary` completed 500, failed 0; `ai-summary` completed 113, failed 0.
-- Commentary records in DB: 489 `ai`, 14,630 `fallback` (total 15,119).
-- Summaries: 3 `ai`, 123 `fallback` (total 126), each with 3 highlights.
-
-## Not measured
-
-- CPU and memory sampling during the load runs.
-- Long-duration soak test (hours).
-- Load through TLS/HTTPS termination (local stack uses HTTP on localhost).
+The actual public harness invocation failed before connecting with DNS ENOTFOUND and exit status 1. After an isolated API restart, a client replayed 536 through 539 from cursor 535. During the initial Redis pause the longest observed interval was 5,713 ms. After the simulator publish timeout change a second pause preserved sequences 477 through 484 at intervals of 2,493?2,507 ms. Readiness went from not_ready to ready and zero unpublished rows remained. No socket latency guarantee is made during outages.

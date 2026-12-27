@@ -61,6 +61,19 @@ export function validateSummaryHighlights(highlights: string[], facts: SummaryFa
       if (/\b(top scorer|batting|scored|runs? with)\b/i.test(line)) return 'bowling sentence describes batting figures';
     }
   }
+  const choices = summaryChoices(facts);
+  if (!highlights.every((line,i)=>choices[i]?.includes(line))) return 'unverified attribution or unsupported wording';
   return null;
 }
 
+
+export function summaryChoices(f: SummaryFacts): string[][] {
+  return [
+    [`Team ${f.team} scored ${f.totalRuns}/${f.wickets} in ${f.overs} overs at a run rate of ${f.runRate}.`,
+     `${f.team} finished on ${f.totalRuns}/${f.wickets} in ${f.overs} overs.`],
+    f.topBatterName ? [`${f.topBatterName} was the top scorer with ${f.topBatterRuns} runs.`,
+     `${f.topBatterName} led the batting with ${f.topBatterRuns} runs.`] : ['No batting figures recorded.'],
+    f.topBowlerName ? [`${f.topBowlerName} took ${f.topBowlerWickets}/${f.topBowlerConceded} with the ball.`,
+     `${f.topBowlerName} returned figures of ${f.topBowlerWickets}/${f.topBowlerConceded}.`] : ['No bowling figures recorded.'],
+  ];
+}

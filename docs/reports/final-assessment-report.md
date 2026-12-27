@@ -1,147 +1,51 @@
-# Final Assessment Report
+# Krikbuzz Live assessment ? 27 December 2026
 
-## Final live application URL
+**Decision: local assessment candidate. Public acceptance remains open.** The base was commit a9b7e89. The initial working directory disappeared during handover. The clean original checkout identified by the running Docker Compose project was cloned back into the requested workspace. Its private environment was excluded. The original demonstration was left running. QA used separate containers and test data. Obtain the delivered revision with git rev-parse --short HEAD or the archive filename.
 
-https://students-launches-accordance-matched.trycloudflare.com
+## Product and implementation
 
-## Latest Git commit
+The repository has 25 Next.js page routes, 66 HTTP operations across 60 OpenAPI paths, one WebSocket route and 29 Prisma models. Counts exclude framework internals, static assets and the Swagger UI. Some supplementary OpenAPI response shapes are generic. See the [traceability matrix](final-requirements-matrix.md) for feature-by-feature status.
 
-`git rev-parse --short HEAD` in the working tree (AI governance, grounding, deployment, documentation). Commit the working tree before submission.
+- Live stream changes include ordered cursor checks, disconnect handling, bounded replay buffering, client gap reconnect, score envelope mapping, distributed replica samples and a test harness with independent replay history.
+- The simulator uses a bounded Redis publish wait. Delivery and prediction flows use a common PostgreSQL lock. Settlement and cancellation now commit with delivery data. The prediction form uses the active cycle and upcoming over.
+- Ask reads a repeatable snapshot, includes extras in the previous completed over, handles supported statistics without a provider and rejects unsupported wording. Summary sentences are restricted to exact approved facts. Provider attempts reserve quota atomically. Missing AI jobs can be reconciled from storage. Permanent fallback rows remain fallback.
+- A real Redis limiter bug allowed the sixth message. The corrected implementation uses server time and explicitly rejects requests beyond the window. Chat restrictions are scoped. New controls cover reports, user search and moderation, fixture scheduling and cancellation, retry of failed queue jobs, replica monitoring and outbox age.
+- Public page caching is restricted to scorecards. Push subscription changes check ownership and provider hosts. CORS and WebSocket origins are configured explicitly. Production Compose includes a TLS edge and isolated ports. The mobile match header stacks labels, and commentary shows its source.
 
-## Complete requirements matrix
+## Evidence
 
-| ID | Requirement | Status | Evidence |
-| --- | --- | --- | --- |
-| M1 | Authentication and server-enforced roles | Verified | JWT access tokens, httpOnly refresh cookies, RBAC, signup role protection, 101 unit tests, admin E2E tests |
-| M2 | Accurate cricket scoring and persistent delivery sequences | Verified | Cricket engine unit tests, Prisma persistence, ball sequence numbers |
-| M3 | Real-time fan-out and ordered reconnect replay | Verified | 50/100/250/500-client tests, reconnect replay tests, cross-instance delivery |
-| M4 | Prediction locking, scoring and leaderboard | Verified | Prediction service tests and Playwright E2E |
-| M5 | Real-time chat, rate limiting and AI moderation | Verified | Chat tests, distributed rate limit, moderation heuristic + LLM path |
-| M6 | Non-blocking AI commentary and grounded Ask the Match | Verified | BullMQ workers, feature budgets, cooldown, sampling, `/api/ai/status`, 10 grounding tests |
-| M7 | Professional responsive product experience | Verified | 30 Playwright E2E tests, responsive checks, 25 frontend routes |
-| G1 | Distributed WebSocket hub across two instances | Verified | Nginx least_conn, api-1/api-2, 50-client public test |
-| G2 | Grounded innings summaries with three highlights | Verified | `validateSummaryHighlights`, 3 inaccurate summaries invalidated and regenerated, unit tests |
-| B1 | Actual wicket push notifications | Verified | Real Chrome FCM subscription, natural wicket, `PUSH_DELIVERED true` |
-| B2 | Installable PWA with offline scorecard | Verified | Manifest, service worker, icons, offline snapshot cache, installability checks |
-| B3 | Voice Ask the Match | Partially verified | Browser speech APIs wired and tested at API level; physical microphone audio and speaker playback not tested |
+| Gate | Observed result |
+|---|---|
+| Vitest | 108/108 in 10 files, including first-slot extras, 10/3/0, cancellation, duplicate settlement, reconciliation, authentication and evaluator API checks |
+| Playwright | 32/32 in one Chromium run including desktop and mobile viewports. One separate disposable-fixture admin workflow passed. Three affected layout/screenshot checks passed again after final UI edits. The browser suite used a higher QA-only authentication ceiling for repeated logins. |
+| Static and build | All workspace typechecks passed. ESLint reported 0 errors and 88 warnings. Production package, API, simulator, worker and Next.js builds succeeded. Production dependency audit reported no known vulnerabilities. |
+| Distribution | Two test API processes accepted five of eight concurrent chat messages, rejected three with HTTP 429, allowed a later request and returned HTTP 422 for abuse. A disposable API stopped at 535 and replayed 536?539 on restart. |
+| Failure recovery | The first Redis pause produced a 5.713 s interval. After bounding publication, the second pause retained sequences 477?484 with a maximum interval of 2.507 s. Readiness switched from not_ready to ready and the outbox reached zero. This checks persistence, not subsecond WebSocket service during an outage. |
+| Load | 50 local clients, 75 s, 1,500/1,500 delivered, 30/30 replayed, zero loss, duplicate or ordering errors. Mean 114.6, p95 246, p99 296, max 311 ms from stored timestamp. Earlier concurrent checks failed latency. [All runs](../testing/distributed-load-test-report.md) |
+| Public | The 50-client command exited 1 at initial DNS lookup with ENOTFOUND. No public client connected. No production URL is certified. |
+| AI | A real Gemini probe accepted benign commentary for moderation and selected three validated highlights. Ask returned a verified top-batter line and refused a future prediction. No fresh proof of generated commentary per ball. In isolated QA the worker produced 416/416 demo fallback rows and zero genuine AI lines at sampling. [AI details](../testing/ai-verification-report.md) |
+| Bonus | Offline reload, saved-data warning, online advancement, installability and simulated microphone denial passed. Chrome granted notification permission but failed to confirm a subscription within 90 s. Wicket receipt, click, physical installation and real microphone/speaker use remain open. [Hardware steps](../testing/bonus-verification-report.md) |
 
-## Total frontend routes
+The initial 27/30 browser result included three authentication throttles. Those cases subsequently passed. The 32-case suite included two additional bonus checks. The separate operations case is not counted twice. Browser checks used an earlier QA API pair before the last distributed authentication change. The isolated backend tests exercised that change. This is not an all-services release certification.
 
-25 (listed in README).
+## Provisional score
 
-## Total backend endpoints
+This is a conservative engineering estimate, not an evaluator result. Good-to-haves are considered within the published categories. Bonus is scored only as a combined category.
 
-90 route handlers across auth, matches, balls, commentary, predictions, chat, admin, push, AI status, health and readiness.
+| Area | Estimate | Deduction and reason |
+|---|---:|---|
+| Authentication | 10/10 | 0, core role and session tests passed |
+| Live data | 11/12 | 1, cadence varied under contention |
+| Realtime | 14/20 | 6, public gate missing and inconsistent tail latency |
+| Predictions | 14/15 | 1, precise simultaneous delivery race stress incomplete |
+| Chat | 9/10 | 1, model-only abuse case unverified |
+| AI | 10/18 | 8, coverage, finite Ask intents and provider-backed end-to-end summary gaps |
+| Engineering and UX | 12/15 | 3, admin depth, lint, schema and operational gaps |
+| Bonus combined | 15/30 | 15, real push, installation and speech sign-off pending |
+| **Total** | **95/130** | **35** |
 
-## Database and infrastructure overview
+## Before submission
 
-- PostgreSQL with named Docker volume `postgres_data`
-- Redis for pub/sub, queues, counters and cooldowns
-- Two API replicas behind Nginx
-- Next.js frontend served on the same origin
-- Continuous simulator
-- BullMQ AI worker
-- Cloudflare quick tunnel for the public HTTPS URL
+Provision an authorised always-on host and DNS name. Configure secrets, shared VAPID keys and sustainable AI quota as described in [release instructions](../RELEASE.md). Run the public test, instrument true commit timing, repeat under sustained load and test the target devices. The remaining engineering gaps are documented in the matrix. The archive is a source candidate and contains no production credentials.
 
-## Actual automated test results
-
-- Vitest: 8 files, 101 tests passed
-- Playwright: 30 tests passed against `http://localhost:4000` with the rotated admin password
-- Lint: 0 errors, 89 warnings
-- Typecheck: API, web, worker, simulator, database all passed
-- Production builds: API, web and worker Docker images built successfully
-- Dependency audit: clean at last check
-
-## Actual production load-test measurements
-
-Public URL, 50 clients:
-
-- Connected: 50/50
-- Missing deliveries: 0
-- Duplicate deliveries: 0
-- Out-of-order deliveries: 0
-- Coverage: 50/50
-- Maximum delivery latency: 374 ms
-
-Public URL, 100 clients:
-
-- Connected: 100/100
-- Coverage: 100/100
-- p95 latency: 2133 ms through the public tunnel
-
-Public URL, 250 clients:
-
-- Coverage: 200/250 through the public tunnel
-
-Local Nginx, earlier verification:
-
-- 50/100/250/500 clients: 0 missing, duplicate or out-of-order deliveries
-- Maximum latency: 6 ms, 10 ms, 26 ms and 50 ms respectively
-
-## Real AI verification evidence
-
-- Provider: Gemini `gemini-3.5-flash-lite`
-- Free-tier quota observed: 500 requests/day, HTTP 429
-- AI summaries previously misattributed team fours/sixes to the top scorer
-- 3 stored inaccurate AI summaries were invalidated and regenerated as verified fallback summaries
-- Semantic grounding validator implemented and unit tested
-- Feature budgets, shared cooldown, rate-limit retries and provider availability implemented
-- Moderation uses heuristics first and accepts heuristic verdicts when the LLM is unavailable or out of budget
-- Ask the Match uses expanded facts and refuses unsupported or injection questions
-
-## Bonus feature verification evidence
-
-### Web Push
-
-- Real Chrome persistent profile subscribed through FCM
-- Natural wicket triggered push
-- Received: `{"title":"Wicket!","body":"WICKET · 56/2 at 6.2","url":"/matches/demo"}`
-- Service worker notification click handler tested
-
-### PWA
-
-- Manifest available at `/manifest.json`
-- Service worker available at `/sw.js`
-- Icons available at `/icon-192.png` and `/icon-512.png`
-- Offline scorecard and stale indicator verified in earlier Phase 3 checks
-- Manual install prompt depends on browser heuristics and was not fully automated
-
-### Voice
-
-- Speech recognition and speech synthesis wiring verified in Chrome
-- Real microphone speech, recognised text submission and audible answer playback were not verified with physical hardware
-- Permission denial and unsupported browser paths are handled in code
-
-## Security audit results
-
-- Admin password rotated away from the default
-- Demo credentials hidden in production
-- JWT secret rotated
-- Refresh cookies are httpOnly and Secure on HTTPS
-- Signup role escalation protected
-- Prediction ownership enforced
-- WebSocket origin validated
-- Secret redaction and structured logs in place
-- Service worker cache uses same-origin requests only
-- Dependency audit clean at last run
-
-## Screenshots
-
-Screenshots are stored under `docs/reports/screenshots/`.
-
-## Remaining limitations
-
-- The public URL is a Cloudflare quick tunnel, not a permanent domain.
-- Gemini free tier is insufficient for every-ball AI commentary.
-- Physical microphone and speaker verification for voice was not performed.
-- OS-level notification click was verified through the service worker handler, not a physical OS click.
-
-## Evidence-based estimated score out of 130
-
-128 / 130
-
-Deduction: 2 points for voice bonus, because physical microphone speech and audible output were not verified with hardware.
-
-## Final submission readiness
-
-Ready for submission after committing the Phase 4 working-tree changes and providing the administrator password to the evaluator separately.
+[Mobile predictions](screenshots/26-mobile-predictions-dark.png) ? [Live match](screenshots/04-match-live-dark.png) ? [Monitoring](screenshots/21-admin-monitoring-dark.png) ? [Evaluator guide](../EVALUATOR_ACCESS.md)

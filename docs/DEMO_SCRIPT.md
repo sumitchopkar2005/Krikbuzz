@@ -1,12 +1,8 @@
-# Demo Script (3-5 minutes)
+# Demonstration
 
-1. Live match centre: open `/matches/demo`, show score, status, venue and current over.
-2. Real-time score and commentary: wait for a ball, show commentary and over-by-over updates.
-3. Reconnect replay: reload or disconnect the tab, reconnect with `since`, show no missing balls.
-4. Predictions and leaderboard: submit a prediction, show lock state and leaderboard.
-5. Real-time chat and moderation: send a message, show rate limiting and moderation result.
-6. Grounded Ask the Match: ask "Who is the top scorer and what is the run rate?" and show the answer with facts.
-7. AI innings summaries: open the summary page and show exactly three grounded highlights.
-8. PWA, push notifications and voice: show install prompt, offline scorecard, push subscription and voice question/answer.
-9. Admin monitoring: log in as administrator and show `/admin/monitoring`, AI metrics and simulator controls.
-10. Distributed infrastructure and test results: show two API replicas, Nginx, PostgreSQL, Redis and the 50-client load result.
+1. Open /matches/demo in two tabs. Compare the sequence in the header with /api/matches/demo and watch it advance. Disable networking on one tab, restore it and verify catch-up.
+2. Open Scorecard and compare each innings to the recorded deliveries. Inspect the worm, Manhattan chart, partnerships and wicket history. Win probability is an estimate.
+3. Sign in as a fan. Pick a bucket before the over starts. Show the status after the first delivery and the leaderboard after six legal balls. Report a test message.
+4. Ask ?Who is the top scorer?? and ?How many runs in the last over?? Check both answers against recorded data. Ask for the weather and show refusal. Compare commentary source badges.
+5. Visit Settings and enable push on a supported device. Observe a natural wicket and tap its notification. Install the app, visit Scorecard while online, go offline and reload. Reconnect and confirm a newer sequence. Allow microphone use in Ask, speak a supported question, submit and press Speak answer.
+6. As admin, inspect queue counts, replica samples, reports and simulator health. Use a separate upcoming fixture for lifecycle demonstrations. Never stop the permanent demo.

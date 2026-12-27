@@ -1,35 +1,26 @@
+import type { RequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env';
+import { redisService } from '../services/redis';
 
-export const authRateLimiter = rateLimit({
-  windowMs: env.AUTH_RATE_LIMIT_WINDOW_MINUTES * 60 * 1000,
-  limit: env.AUTH_RATE_LIMIT_MAX,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  skip: () => env.NODE_ENV === 'test',
-  handler: (_req, res) => {
-    res.status(429).json({
-      error: {
-        code: 'RATE_LIMITED',
-        message: 'Too many authentication attempts. Please wait and try again.',
-      },
-    });
-  },
-});
-
-/** General API write limiter for privileged simulation calls. */
-export const simulateRateLimiter = rateLimit({
-  windowMs: 10 * 1000,
-  limit: 30,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  skip: () => env.NODE_ENV === 'test',
-  handler: (_req, res) => {
-    res.status(429).json({
-      error: {
-        code: 'RATE_LIMITED',
-        message: 'Too many simulation requests. Slow down.',
-      },
-    });
-  },
-});
+function distributed(scope: string, windowMs: number, limit: number): RequestHandler {
+  const local = rateLimit({windowMs,limit,standardHeaders:'draft-7',legacyHeaders:false});
+  return async (req,res,next) => {
+    if (env.NODE_ENV === 'test') return next();
+    if (!redisService.enabled) return local(req,res,next);
+    const key = 'krikbuzz:limit:' + scope + ':' + (req.ip ?? 'unknown');
+    const result = await redisService.slidingWindowLimit(key,windowMs,limit);
+    if (!result) {
+      res.status(503).json({error:{code:'LIMITER_UNAVAILABLE',message:'Please retry shortly.'}});
+      return;
+    }
+    if (!result.allowed) {
+      res.status(429).json({error:{code:'RATE_LIMITED',message:'Too many requests. Please wait and try again.'}});
+      return;
+    }
+    next();
+  };
+}
+export const authRateLimiter = distributed('auth',env.AUTH_RATE_LIMIT_WINDOW_MINUTES*60000,env.AUTH_RATE_LIMIT_MAX);
+export const refreshRateLimiter = distributed('refresh',60000,60);
+export const simulateRateLimiter = distributed('simulate',10000,30);

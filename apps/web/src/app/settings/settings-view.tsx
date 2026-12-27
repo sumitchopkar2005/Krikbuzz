@@ -209,7 +209,7 @@ export function SettingsView() {
                       Email notifications
                     </Label>
                     <p id="notifications-hint" className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      Your preference is stored for future phases. No emails or push notifications are sent in Phase 1.
+                      Enable wicket alerts separately on each device.
                     </p>
                   </div>
                 </div>
@@ -231,7 +231,7 @@ export function SettingsView() {
                       Favourite team
                     </Label>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      Saved with your account for quick access in future phases.
+                      Saved with your account.
                     </p>
                   </div>
                 </div>

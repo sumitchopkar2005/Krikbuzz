@@ -31,12 +31,20 @@ export default function ChatPage() {
       if (event.type === 'chat' && event.messageId) {
         setMessages((prev) => {
           if (prev.some((m) => m.id === event.messageId)) return prev;
-          return [...prev, { id: event.messageId, userId: event.userId, displayName: event.displayName, text: event.text, timestamp: event.timestamp }];
+          return [...prev.slice(-99), { id: event.messageId, userId: event.userId, displayName: event.displayName, text: event.text, timestamp: event.timestamp }];
         });
       }
     });
     return unsubscribe;
   }, [id, load]);
+
+  const [reported, setReported] = React.useState<string[]>([]);
+  async function report(messageId: string) {
+    try {
+      await apiFetch('/api/matches/' + encodeURIComponent(id) + '/chat/' + encodeURIComponent(messageId) + '/report', {method:'POST',body:{}});
+      setReported(prev => [...prev.slice(-99), messageId]);
+    } catch { setError('Could not report this message. Please try again.'); }
+  }
 
   async function send() {
     if (!text.trim()) return;
@@ -57,12 +65,14 @@ export default function ChatPage() {
             {messages.map((m) => (
               <div key={m.id} className="text-sm">
                 <span className="font-semibold">{m.displayName}: </span>
-                <span>{m.text}</span>
+                <span className="break-words">{m.text}</span>
+                {token && <button className="ml-3 text-xs underline" disabled={reported.includes(m.id)}
+                  onClick={() => void report(m.id)}>{reported.includes(m.id) ? 'Reported' : 'Report'}</button>}
               </div>
             ))}
           </div>
           <div className="mt-3 flex gap-2">
-            <Input value={text} onChange={(e)=>setText(e.target.value)} placeholder="Say something..." />
+            <Input aria-label="Chat message" maxLength={500} value={text} onChange={(e)=>setText(e.target.value)} placeholder="Say something..." />
             <Button
               type="button"
               aria-label={listening ? 'Listening for your message' : 'Dictate chat message'}

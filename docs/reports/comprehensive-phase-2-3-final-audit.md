@@ -1,3 +1,5 @@
+> Historical record. For current status see the [latest assessment](final-assessment-report.md).
+
 # Krikbuzz Live — Phase 2 and Phase 3 Independent Audit
 
 Date: 2026-12-26. Commit: `6f3456f`. Working tree clean.

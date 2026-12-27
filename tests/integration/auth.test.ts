@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import type { Express } from 'express';
-import { createApp } from '../../apps/api/dist/app.js';
+import { createApp } from '../../apps/api/src/app';
 import { prisma } from '../../packages/database/src/index';
 import {
   disconnectTestDatabase,

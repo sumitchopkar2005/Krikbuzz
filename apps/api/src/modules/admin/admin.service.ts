@@ -539,6 +539,7 @@ export async function getAiMetrics() {
     metrics: { ...allMetrics, ...metrics },
     commentary: { llm: commentaryRows, fallback: fallbackRows, total: commentaryRows + fallbackRows },
     summaries: summaryRows,
+    push: { sent: Number(metrics.push_sent ?? 0), failed: Number(metrics.push_failed ?? 0), removed: Number(metrics.push_removed ?? 0) },
   };
 }
 

@@ -161,7 +161,7 @@ export default function CommentaryPage() {
         <div className="space-y-2">
           {summaries.map((s) => (
             <Card key={s.innings}>
-              <CardHeader className="pb-1"><CardTitle>AI innings summary — {s.innings === 1 ? '1st' : '2nd'} innings</CardTitle></CardHeader>
+              <CardHeader className="pb-1"><CardTitle>{s.source === 'ai' ? 'AI-assisted' : 'Recorded'} innings summary — {s.innings === 1 ? '1st' : '2nd'} innings</CardTitle></CardHeader>
               <CardContent>
                 <ul className="list-disc space-y-1 pl-5 text-sm">
                   {s.highlights.map((h, i) => <li key={i}>{h}</li>)}
@@ -316,7 +316,7 @@ export default function CommentaryPage() {
                             <div className="flex w-11 shrink-0 flex-col items-center gap-1 pt-0.5">
                               <BallBadge eventType={item.eventType} size="md" />
                               <span className="text-[10px] font-semibold tabular-nums text-muted-foreground">
-                                {item.slotLabel}
+                                O{item.over} B{item.ballInOver}
                               </span>
                             </div>
                             <div className="min-w-0 flex-1">
@@ -329,6 +329,7 @@ export default function CommentaryPage() {
                                 {item.text}
                               </p>
                               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                                <span className="font-medium">{item.source === 'ai' ? 'AI commentary' : item.source === 'fallback' ? 'Scorebook' : 'Awaiting commentary'}</span>
                                 {isLatest ? (
                                   <Badge variant="accent" className="px-1.5 py-0 text-[10px]">
                                     Latest

@@ -37,19 +37,10 @@ export function createApp(): Express {
   );
 
   const allowedOrigins = new Set<string>([env.WEB_ORIGIN]);
-  // The local demo is always reachable through localhost and 127.0.0.1.
-  allowedOrigins.add('http://localhost:3000');
-  allowedOrigins.add('http://127.0.0.1:3000');
-  // Same-origin requests behind a proxy or tunnel match the forwarded host.
-  app.use((req, _res, next) => {
-    const origin = req.headers.origin;
-    if (origin && !allowedOrigins.has(origin)) {
-      const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0]?.trim();
-      const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0]?.trim();
-      if (forwardedHost && `${forwardedProto}://${forwardedHost}` === origin) allowedOrigins.add(origin);
-    }
-    next();
-  });
+  if (!isProduction) {
+    allowedOrigins.add('http://localhost:3000');
+    allowedOrigins.add('http://127.0.0.1:3000');
+  }
   app.use(
     cors({
       origin: (origin, callback) => {

@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
-import { createApp } from '../../apps/api/dist/app.js';
+import { createApp } from '../../apps/api/src/app';
 import { deriveInningsFromBalls, stepMatch, type DerivedBallInput, type MatchState } from '@krikbuzz/cricket-engine';
 import { DomainError, prisma, stepMatchOnce, type StepResult } from '@krikbuzz/database';
 import { disconnectTestDatabase, resetDatabase, seedBaseFixtures } from '../helpers/fixtures';

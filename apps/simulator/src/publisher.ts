@@ -19,6 +19,7 @@ export class EventPublisher {
     try {
       const client = createClient({
         url: env.REDIS_URL,
+        disableOfflineQueue: true,
         socket: {
           connectTimeout: 3000,
           reconnectStrategy: (retries) => Math.min(250 * (retries + 1), 5000),
@@ -41,7 +42,7 @@ export class EventPublisher {
     if (!client || !client.isReady) {
       throw new Error('Redis publisher is not connected (event remains in the outbox)');
     }
-    await client.publish(
+    const sent = client.publish(
       `krikbuzz:events:match:${payload.matchId}`,
       JSON.stringify({
         type: payload.type,
@@ -55,6 +56,13 @@ export class EventPublisher {
         timestamp: payload.timestamp,
       }),
     );
+    // A connected but stalled Redis must not hold up the next simulator tick.
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([sent, new Promise<never>((_,reject)=>{
+        timer = setTimeout(()=>reject(new Error('Redis publication timeout')), 500);
+      })]);
+    } finally { clearTimeout(timer); }
   }
 
   async close(): Promise<void> {

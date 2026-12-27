@@ -9,11 +9,7 @@ async function resolveMatch(identifier: string) {
   return m;
 }
 
-export async function rateLimitChat(_userId: string): Promise<boolean> {
-  return true;
-}
-
-const memoryCounters = new Map<string, { count: number; resetAt: number }>();
+const memoryCounters = new Map<string, number[]>();
 
 async function findRestriction(userId: string, matchInternalId: string) {
   const now = new Date();
@@ -47,17 +43,15 @@ export async function sendMessage(matchId: string, userId: string, text: string)
   const rl = await redisService.slidingWindowLimit(counterKey, windowMs, maxMessages);
   let current: number;
   if (rl === null) {
-    // Per-instance fallback when Redis is not connected yet.
-    const nowMs = Date.now();
-    const entry = memoryCounters.get(counterKey);
-    if (!entry || entry.resetAt <= nowMs) {
-      memoryCounters.set(counterKey, { count: 1, resetAt: nowMs + windowMs });
-      current = 1;
-    } else {
-      entry.count += 1;
-      current = entry.count;
+    if (redisService.enabled) throw new DomainError('CHAT_UNAVAILABLE', 'Chat rate limiter unavailable', 503);
+    const now = Date.now();
+    const recent = (memoryCounters.get(counterKey) ?? []).filter(t => t > now - windowMs);
+    current = recent.length + 1;
+    if (current <= maxMessages) recent.push(now);
+    memoryCounters.set(counterKey, recent);
+    if (memoryCounters.size > 10000) {
+      for (const [key, times] of memoryCounters) if ((times.at(-1) ?? 0) <= now - windowMs) memoryCounters.delete(key);
     }
-    if (memoryCounters.size > 10_000) memoryCounters.clear();
   } else {
     current = rl.count;
     if (!rl.allowed) {
@@ -156,8 +150,9 @@ export async function suspendUser(actorId: string, targetUserId: string, minutes
   return { suspensionId: mute.id, userId: targetUserId, suspendedUntil: suspendedUntil.toISOString(), scope: 'global' };
 }
 
-export async function liftRestriction(actorId: string, targetUserId: string, action: 'unmute' | 'unsuspend') {
-  const result = await prisma.userMute.deleteMany({ where: { userId: targetUserId, mutedUntil: { gt: new Date() } } });
+export async function liftRestriction(actorId: string, targetUserId: string, action: 'unmute' | 'unsuspend', matchIdentifier?: string) {
+  const matchId = action === 'unmute' ? (await resolveMatch(matchIdentifier ?? '')).id : null;
+  const result = await prisma.userMute.deleteMany({ where: { userId: targetUserId, matchId, mutedUntil: { gt: new Date() } } });
   await prisma.auditLog.create({
     data: { actorId, action: `chat.${action}`, entityType: 'chat', entityId: targetUserId, metadata: { removed: result.count } as any },
   });

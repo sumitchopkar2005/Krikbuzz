@@ -41,9 +41,15 @@ function MetadataDetails({
           </p>
         ) : null}
         {metadata ? (
-          <pre className="max-w-xs overflow-x-auto rounded bg-surface p-2 font-mono text-[11px] leading-relaxed">
-            {JSON.stringify(metadata, null, 2)}
-          </pre>
+          <dl className="max-w-xs space-y-1 rounded bg-surface p-2">
+            {Object.entries(metadata).filter(([key])=>!/token|password|secret|key|cookie|authorization/i.test(key)).map(([key,value])=>(
+              <div key={key} className="break-words">
+                <dt className="font-medium text-foreground">{key.replace(/([A-Z])/g,' $1')}</dt>
+                <dd>{Array.isArray(value) ? value.filter(v=>typeof v==='string').join(', ') :
+                  value && typeof value==='object' ? Object.keys(value).join(', ') : String(value ?? 'None')}</dd>
+              </div>
+            ))}
+          </dl>
         ) : null}
       </div>
     </details>

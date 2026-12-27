@@ -520,7 +520,7 @@ export async function getCommentary(
   const names = new Map(players.map((p) => [p.id, p.fullName]));
   const nameOf = (id: string | null | undefined) => (id ? (names.get(id) ?? 'Unknown') : 'Unknown');
 
-  const aiRows = await prisma.aICommentary.findMany({ where: { cycleId: cycle.id } });
+  const aiRows = await prisma.aICommentary.findMany({ where: { cycleId: cycle.id, seq: { in: page.map(b=>b.seq) } } });
   const aiBySeq = new Map(aiRows.map((r) => [r.seq, r]));
 
   const items: CommentaryItemDto[] = page.map((ball) => {

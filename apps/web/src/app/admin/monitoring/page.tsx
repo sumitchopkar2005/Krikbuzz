@@ -30,6 +30,7 @@ export default function AdminMonitoringPage() {
     return () => window.clearInterval(timer);
   }, [load]);
 
+  if (!ai && !error) return <p role="status">Loading monitoring data?</p>;
   return (
     <div className="space-y-4">
       <div>
@@ -70,10 +71,13 @@ export default function AdminMonitoringPage() {
           <CardContent className="space-y-1 text-sm">
             <p>Worker online: <strong>{ai?.worker?.online ? 'Yes' : 'No'}</strong></p>
             <p>Last heartbeat: <strong>{ai?.worker?.heartbeatAt ?? '—'}</strong></p>
-            <p>Commentary queue: <strong>{JSON.stringify(ai?.queues?.commentary ?? null)}</strong></p>
-            <p>Summary queue: <strong>{JSON.stringify(ai?.queues?.summary ?? null)}</strong></p>
+            {['commentary','summary'].map(key=><div key={key}>
+              <h3 className="mt-2 font-semibold capitalize">{key} queue</h3>
+              {ai?.queues?.[key] ? Object.entries(ai.queues[key] as Record<string,number>).map(([name,count])=>
+                <span key={name} className="mr-3 inline-block">{name} <strong>{count}</strong></span>) : 'Unavailable'}
+            </div>)}
             <p>LLM requests: <strong>{ai?.metrics?.llm_requests ?? 0}</strong> · failures: <strong>{ai?.metrics?.llm_failures ?? 0}</strong> · 429s: <strong>{ai?.metrics?.llm_429 ?? 0}</strong></p>
-            <p>Budget denials: commentary <strong>{ai?.metrics?.budget_denied_commentary ?? 0}</strong> · ask <strong>{ai?.metrics?.budget_denied_ask ?? 0}</strong> · moderation fallback <strong>{ai?.metrics?.moderation_heuristic_fallback ?? 0}</strong></p>
+            <p>Budget denials: commentary <strong>{ai?.metrics?.budget_denied_commentary ?? 0}</strong> · ask <strong>{ai?.metrics?.budget_denied_ask ?? 0}</strong> · moderation <strong>{ai?.metrics?.budget_denied_moderation ?? 0}</strong></p>
             <p>Commentary batches: <strong>{ai?.metrics?.llm_commentary_batches ?? 0}</strong> · validation failures: <strong>{ai?.metrics?.summary_validation_failed ?? 0}</strong></p>
             <p>Jobs completed: <strong>{ai?.metrics?.jobs_completed ?? 0}</strong> · failed: <strong>{ai?.metrics?.jobs_failed ?? 0}</strong></p>
           </CardContent>
@@ -82,6 +86,7 @@ export default function AdminMonitoringPage() {
         <Card>
           <CardHeader><CardTitle>WebSocket connections</CardTitle></CardHeader>
           <CardContent className="space-y-1 text-sm">
+            {Object.entries(ws?.replicas ?? {}).map(([id,value])=><p key={id}>{id} / {(value as {totalConnections:number}|null)?.totalConnections ?? 'No recent sample'}</p>)}
             <p>Total connections: <strong>{ws?.totalConnections ?? 0}</strong></p>
             {ws?.matches && Object.keys(ws.matches).length ? (
               Object.entries(ws.matches as Record<string, number>).map(([match, count]) => (
@@ -96,6 +101,7 @@ export default function AdminMonitoringPage() {
         <Card>
           <CardHeader><CardTitle>Moderation and activity</CardTitle></CardHeader>
           <CardContent className="space-y-1 text-sm">
+            {ai?.push && <p>Push service accepted {ai.push.sent} / failed {ai.push.failed} / expired {ai.push.removed}</p>}
             <p>Users: <strong>{analytics?.users ?? 0}</strong></p>
             <p>Chat messages: <strong>{analytics?.chatMessages ?? 0}</strong></p>
             <p>Predictions: <strong>{analytics?.predictions?.total ?? 0}</strong> (settled {analytics?.predictions?.settled ?? 0})</p>
@@ -104,7 +110,62 @@ export default function AdminMonitoringPage() {
           </CardContent>
         </Card>
       </div>
+      <Operations />
       <p className="text-xs text-muted-foreground">Auto-refreshes every 8 seconds.</p>
     </div>
   );
+}
+
+type Ops = {
+ users:{id:string;name:string;email:string;role:string}[];
+ predictions:{status:string;_count:number}[];
+ subscriptions:number; pending:number; oldest:{createdAt:string;attempts:number}|null;
+ failed:{queue:string;id:string;attempts:number}[];queuesAvailable:boolean;
+};
+type Report = {id:string;reason:string|null;message:{id:string;text:string;matchId:string;userId:string}|null};
+function Operations(){
+ const [ops,setOps]=React.useState<Ops>();
+ const [reports,setReports]=React.useState<Report[]>([]);
+ const [q,search]=React.useState('');
+ const [matchId,select]=React.useState('demo');
+ const [notice,notify]=React.useState('');
+ const [revision,reload]=React.useState(0);
+ React.useEffect(()=>{
+   let active=true;
+   const load=()=>Promise.all([apiFetch<Ops>('/api/admin/operations?q='+encodeURIComponent(q)),apiFetch<{reports:Report[]}>('/api/admin/chat/reports')])
+     .then(([data,r])=>{if(active){setOps(data);setReports(r.reports);}}).catch(()=>{if(active) notify('Operations data unavailable.');});
+   const timer=setTimeout(load,300), interval=setInterval(load,15000);
+   return ()=>{active=false;clearTimeout(timer);clearInterval(interval)};
+ },[q,revision]);
+ async function act(label:string,url:string,remove=false){
+   if(!confirm(label+'?'))return;
+   try {await apiFetch(url,{method:remove?'DELETE':'POST',body:remove?undefined:{minutes:60}});
+     notify('Action completed.');reload(r=>r+1);
+   }catch{notify('Action failed. Refresh and check the current status.');}
+ }
+ const btn='rounded border border-border px-2 py-1 text-xs hover:bg-muted';
+ return <Card><CardHeader><CardTitle>Delivery and moderation</CardTitle></CardHeader>
+   <CardContent className="space-y-4 text-sm">
+    <p role="status">{notice}</p>
+    {ops && <><p>{ops.subscriptions} push subscriptions / {ops.pending} unpublished events
+      {ops.oldest && ' / oldest '+new Date(ops.oldest.createdAt).toLocaleString()+' / attempts '+ops.oldest.attempts}</p>
+      <p>Predictions {ops.predictions.map(p=>p.status+' '+p._count).join(' / ') || 'None'}</p>
+      <h3 className="font-semibold">Failed AI jobs</h3>
+      {!ops.queuesAvailable?'Queue data unavailable':ops.failed.length===0?'No failed jobs':null}
+      {ops.failed.map(job=><div className="break-all" key={job.id}>{job.id} / {job.attempts} attempts{' '}
+        <button className={btn} onClick={()=>void act('Retry '+job.id,'/api/admin/jobs/'+job.queue+'/'+encodeURIComponent(job.id)+'/retry')}>Retry</button></div>)}
+    </>}
+    <h3 className="font-semibold">Reported messages</h3>
+    {ops && !reports.some(r=>r.message) && <p>No active reports</p>}
+    {reports.map(({id,message:m,reason})=>m && <div key={id} className="break-words">{m.text} {reason && ' / '+reason}{' '}
+      <button className={btn} onClick={()=>void act('Remove reported message','/api/matches/'+m.matchId+'/chat/'+m.id,true)}>Remove</button></div>)}
+    <h3 className="font-semibold">Chat restrictions</h3>
+    <div className="flex flex-wrap gap-2"><input className="rounded border bg-card p-2" aria-label="Search users" placeholder="Search by name or email" value={q} onChange={e=>search(e.target.value)}/>
+      <label>Match <input className="w-28 rounded border bg-card p-2" value={matchId} onChange={e=>select(e.target.value)}/></label></div>
+    <p>Mute applies to one match. Suspension applies to all matches. Both last one hour.</p>
+    {ops?.users.map(u=><div key={u.id} className="flex flex-wrap items-center gap-2 border-t pt-2">
+      <span className="mr-auto break-all">{u.name} / {u.email} / {u.role}</span>
+      {u.role==='fan' && ['mute','unmute','suspend','unsuspend'].map(action=><button className={btn} key={action} onClick={()=>void act(action+' '+u.name,'/api/matches/'+encodeURIComponent(matchId)+'/chat/users/'+u.id+'/'+action)}>{action}</button>)}
+    </div>)}
+   </CardContent></Card>
 }

@@ -3,7 +3,6 @@ import { logger } from '../logger';
 import { redisService } from '../services/redis';
 import { matchEventChannel } from '../services/event-publisher';
 
-const MAX_ATTEMPTS = 10;
 const BATCH_SIZE = 50;
 let timer: NodeJS.Timeout | null = null;
 let running = false;
@@ -23,7 +22,7 @@ export async function drainOutboxOnce(): Promise<{ published: number; failed: nu
         SELECT id, payload, attempts
         FROM "OutboxEvent"
         WHERE "publishedAt" IS NULL
-          AND attempts < ${MAX_ATTEMPTS}
+          AND (attempts < 10 OR payload->>'matchId' IS NOT NULL)
           AND "createdAt" < now() - interval '1 second'
         ORDER BY "createdAt" ASC
         LIMIT ${BATCH_SIZE}

@@ -478,6 +478,33 @@ export async function stepMatchOnce(publicId: string, options: StepOptions = {})
         },
       });
 
+      // Settlement shares the delivery commit, including during Redis outages.
+      const scope = { cycleId: cycle.id, innings: ball.inningsNumber, over: ball.over };
+      await tx.prediction.updateMany({
+        where: { ...scope, status: 'PENDING' }, data: { status: 'LOCKED' },
+      });
+      if (ball.legalBall && inningsState.legalBalls % 6 === 0) {
+        const totals = await tx.ball.aggregate({
+          where: { inningsId: ball.inningsId, over: ball.over }, _sum: { totalRuns: true },
+        });
+        const actualRuns = totals._sum.totalRuns ?? 0;
+        const buckets = ['BUCKET_0_5', 'BUCKET_6_10', 'BUCKET_11_PLUS'] as const;
+        const index = actualRuns <= 5 ? 0 : actualRuns <= 10 ? 1 : 2;
+        for (const [i, bucket] of buckets.entries()) {
+          await tx.prediction.updateMany({
+            where: { ...scope, bucket, status: 'LOCKED' },
+            data: { status: 'SETTLED', actualRuns, actualBucket: buckets[index],
+              points: i === index ? 10 : Math.abs(i - index) === 1 ? 3 : 0, settledAt: now },
+          });
+        }
+      }
+      if (inningsState.status === 'COMPLETED') {
+        await tx.prediction.updateMany({
+          where: { cycleId: cycle.id, innings: ball.inningsNumber, status: { in: ['LOCKED', 'PENDING'] } },
+          data: { status: 'CANCELLED', settledAt: now },
+        });
+      }
+
       await tx.innings.update({
         where: { id: inningsRow.id },
         data: {

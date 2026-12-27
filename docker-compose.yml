@@ -24,6 +24,8 @@ services:
   redis:
     image: redis:7-alpine
     container_name: krikbuzz-redis
+    volumes:
+      - redis_data:/data
     command: ['redis-server', '--appendonly', 'yes', '--save', '900 1 300 10 60 10000']
     ports:
       - '127.0.0.1:${REDIS_PORT:-6379}:6379'
@@ -53,7 +55,7 @@ services:
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
       BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
-      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:4000}
       HOST: 0.0.0.0
       API_PORT: 4000
       AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-30}
@@ -71,14 +73,13 @@ services:
       AI_MODEL: ${AI_MODEL:-llama-3.1-8b-instant}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-12000}
+      AI_COMMENTARY_CONCURRENCY: ${AI_COMMENTARY_CONCURRENCY:-6}
       AI_MAX_ATTEMPTS: ${AI_MAX_ATTEMPTS:-3}
       AI_DAILY_TOTAL_BUDGET: ${AI_DAILY_TOTAL_BUDGET:-450}
       AI_DAILY_COMMENTARY_BUDGET: ${AI_DAILY_COMMENTARY_BUDGET:-250}
       AI_DAILY_SUMMARY_BUDGET: ${AI_DAILY_SUMMARY_BUDGET:-40}
       AI_DAILY_ASK_BUDGET: ${AI_DAILY_ASK_BUDGET:-100}
       AI_DAILY_MODERATION_BUDGET: ${AI_DAILY_MODERATION_BUDGET:-60}
-      AI_COMMENTARY_EVERY_N: ${AI_COMMENTARY_EVERY_N:-20}
-      AI_MIN_INTERVAL_MS: ${AI_MIN_INTERVAL_MS:-30000}
       AI_COMMENTARY_BATCH_SIZE: ${AI_COMMENTARY_BATCH_SIZE:-4}
       AI_COMMENTARY_BATCH_MS: ${AI_COMMENTARY_BATCH_MS:-400}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -96,8 +97,15 @@ services:
     build:
       context: .
       dockerfile: infrastructure/docker/api.Dockerfile
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/api/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     container_name: krikbuzz-api-1
     environment:
+      API_REPLICA: api-1
       <<: *app-env
     depends_on:
       postgres:
@@ -111,8 +119,15 @@ services:
     build:
       context: .
       dockerfile: infrastructure/docker/api.Dockerfile
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/api/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     container_name: krikbuzz-api-2
     environment:
+      API_REPLICA: api-2
       <<: *app-env
     depends_on:
       postgres:
@@ -204,5 +219,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  redis_data:
   postgres_data:
     name: krikbuzz_postgres_data
