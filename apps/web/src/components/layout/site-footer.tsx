@@ -1,5 +1,8 @@
+'use client';
+
 import Link from 'next/link';
 import { API_BASE_URL } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
 import { Brand } from './brand';
 
 const explore = [
@@ -9,14 +12,19 @@ const explore = [
   { href: '/matches/demo/scorecard', label: 'Demo scorecard' },
 ];
 
-const account = [
+const guestAccount = [
   { href: '/login', label: 'Sign in' },
   { href: '/signup', label: 'Create account' },
+];
+
+const memberAccount = [
   { href: '/profile', label: 'Profile' },
   { href: '/settings', label: 'Settings' },
 ];
 
 export function SiteFooter() {
+  const user = useAuthStore((state) => state.user);
+  const account = user ? memberAccount : guestAccount;
   return (
     <footer className="mt-16 bg-navy-950 text-slate-300">
       <div className="page-container grid gap-10 py-12 md:grid-cols-2 lg:grid-cols-4">

@@ -3,7 +3,10 @@
 import type { AuthResponseDto, MeResponseDto } from '@krikbuzz/contracts';
 import { useAuthStore } from './auth-store';
 
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
+// Empty string means same-origin (Nginx serves the web app and API on one origin).
+// Undefined keeps the local development default.
+const configuredApiBase = process.env.NEXT_PUBLIC_API_URL;
+export const API_BASE_URL = (configuredApiBase === undefined ? 'http://localhost:4000' : configuredApiBase).replace(/\/+$/, '');
 
 export class ApiError extends Error {
   readonly status: number;

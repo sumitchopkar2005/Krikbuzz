@@ -21,11 +21,15 @@ export default function AskPage() {
   const [speechSupported, setSpeechSupported] = React.useState(true);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [aiStatus, setAiStatus] = React.useState<any>(null);
 
   React.useEffect(() => {
     const w = window as any;
     setVoiceSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
     setSpeechSupported(typeof window !== 'undefined' && 'speechSynthesis' in window);
+    void apiFetch<any>('/api/ai/status', { auth: false })
+      .then((status) => setAiStatus(status))
+      .catch(() => undefined);
   }, []);
 
   function startVoice() {
@@ -127,6 +131,11 @@ export default function AskPage() {
           </form>
           {!token ? (
             <p className="text-sm text-muted-foreground">Sign in to ask the match a question.</p>
+          ) : null}
+          {aiStatus && !aiStatus.available ? (
+            <p className="text-xs text-muted-foreground" role="status">
+              AI provider unavailable ({aiStatus.reason === 'cooldown' ? 'quota or rate limit cooldown' : aiStatus.reason === 'budget_exhausted' ? 'daily AI budget reached' : 'not configured'}). Answers may use fallback text or be refused.
+            </p>
           ) : null}
           {notice ? (
             <p className="text-sm text-muted-foreground" role="status">

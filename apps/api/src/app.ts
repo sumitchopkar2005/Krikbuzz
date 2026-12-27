@@ -21,6 +21,7 @@ import { concurrencyGuard } from './middleware/concurrency';
 import { openApiSpec } from './openapi/spec';
 import { redisService } from './services/redis';
 import { logger } from './logger';
+import { asyncHandler } from './utils/async-handler';
 
 export function createApp(): Express {
   const app = express();
@@ -39,6 +40,16 @@ export function createApp(): Express {
   // The local demo is always reachable through localhost and 127.0.0.1.
   allowedOrigins.add('http://localhost:3000');
   allowedOrigins.add('http://127.0.0.1:3000');
+  // Same-origin requests behind a proxy or tunnel match the forwarded host.
+  app.use((req, _res, next) => {
+    const origin = req.headers.origin;
+    if (origin && !allowedOrigins.has(origin)) {
+      const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0]?.trim();
+      const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0]?.trim();
+      if (forwardedHost && `${forwardedProto}://${forwardedHost}` === origin) allowedOrigins.add(origin);
+    }
+    next();
+  });
   app.use(
     cors({
       origin: (origin, callback) => {
@@ -87,6 +98,27 @@ export function createApp(): Express {
       timestamp: new Date().toISOString(),
     });
   });
+
+  // --- Public AI provider availability ----------------------------------
+  app.get(
+    '/api/ai/status',
+    asyncHandler(async (_req, res) => {
+      const { getAIStatus } = await import('./services/ai');
+      const status = await getAIStatus();
+      res.json({
+        provider: status.provider,
+        model: status.model,
+        configured: status.configured,
+        available: status.available,
+        reason: status.reason,
+        cooldownUntil: status.cooldownUntil,
+        budgets: {
+          total: status.budgets,
+          byFeature: status.budgets.byFeature,
+        },
+      });
+    }),
+  );
 
   // --- API documentation ------------------------------------------------
   app.get('/api/openapi.json', (_req, res) => {

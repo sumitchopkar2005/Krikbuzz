@@ -91,10 +91,13 @@ async function handleConnection(ws: WebSocket, req: IncomingMessage): Promise<vo
     ws.close(1008, 'invalid since');
     return;
   }
-  // origin validation
+  // origin validation: configured app origin, local demo origins, or the same host the browser requested.
   const origin = req.headers.origin;
   if (origin) {
     const allowed = new Set([process.env.WEB_ORIGIN || 'http://localhost:3000', 'http://localhost:3000', 'http://127.0.0.1:3000']);
+    const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0]?.trim();
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0]?.trim();
+    if (forwardedHost) allowed.add(`${forwardedProto}://${forwardedHost}`);
     if (!allowed.has(origin)) {
       ws.close(1008, 'origin not allowed');
       return;

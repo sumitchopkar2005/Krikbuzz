@@ -152,6 +152,16 @@ class RedisService {
     }
   }
 
+  async hincrby(key: string, field: string, by = 1): Promise<number | null> {
+    const client = this.readyClient();
+    if (!client) return null;
+    try {
+      return await client.hIncrBy(key, field, by);
+    } catch {
+      return null;
+    }
+  }
+
   async hgetall(key: string): Promise<Record<string, string>> {
     const client = this.readyClient();
     if (!client) return {};

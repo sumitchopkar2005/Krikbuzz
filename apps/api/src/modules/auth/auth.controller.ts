@@ -13,10 +13,12 @@ export function clientContext(req: Request): { ip: string | null; userAgent: str
   };
 }
 
-function cookieOptions() {
+function cookieOptions(res: Response) {
+  // Secure cookies are always used on HTTPS requests (including via the TLS proxy),
+  // even when the local .env keeps COOKIE_SECURE=false for plain-HTTP development.
   return {
     httpOnly: true,
-    secure: env.COOKIE_SECURE,
+    secure: env.COOKIE_SECURE || res.req.secure,
     sameSite: 'lax' as const,
     path: '/api/auth',
   };
@@ -24,13 +26,13 @@ function cookieOptions() {
 
 export function setRefreshCookie(res: Response, refreshToken: string): void {
   res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
-    ...cookieOptions(),
+    ...cookieOptions(res),
     maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
   });
 }
 
 export function clearRefreshCookie(res: Response): void {
-  res.clearCookie(REFRESH_COOKIE_NAME, cookieOptions());
+  res.clearCookie(REFRESH_COOKIE_NAME, cookieOptions(res));
 }
 
 /**
@@ -52,9 +54,16 @@ function assertTrustedOrigin(req: Request, fromCookie: boolean): void {
   const origin = req.headers.origin;
   if (!origin) return;
   const allowed = new Set([env.WEB_ORIGIN]);
+  // Same-origin requests through Nginx (local or the public tunnel) are always allowed.
+  if (req.headers.host) {
+    allowed.add(`http://${req.headers.host}`);
+    allowed.add(`https://${req.headers.host}`);
+  }
   if (env.NODE_ENV !== 'production') {
     allowed.add('http://127.0.0.1:3000');
     allowed.add('http://localhost:3000');
+    allowed.add('http://127.0.0.1:4000');
+    allowed.add('http://localhost:4000');
   }
   if (!allowed.has(origin)) {
     throw forbidden('CSRF_REJECTED', 'Request origin is not allowed for cookie based authentication');

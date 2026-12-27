@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 
+const BASE = (process.env.PUSH_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
 const TIMEOUT_MS = Number(process.env.PUSH_TIMEOUT_MS || 150000);
 
 (async () => {
@@ -25,7 +26,7 @@ const TIMEOUT_MS = Number(process.env.PUSH_TIMEOUT_MS || 150000);
       headless: true,
       viewport: { width: 1280, height: 900 },
     });
-    await context.grantPermissions(['notifications'], { origin: 'http://localhost:3000' });
+    await context.grantPermissions(['notifications'], { origin: BASE });
     const page = context.pages()[0] || (await context.newPage());
     await page.addInitScript(() => {
       window.__pushEvents = [];
@@ -33,16 +34,16 @@ const TIMEOUT_MS = Number(process.env.PUSH_TIMEOUT_MS || 150000);
         if (event.data?.type === 'push-received') window.__pushEvents.push(event.data);
       });
     });
-    await page.goto('http://localhost:3000/login');
+    await page.goto(BASE + '/login');
     await page.getByLabel('Email address').fill('fan@krikbuzz.test');
     await page.getByLabel('Password', { exact: true }).fill('Fan@12345');
     await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
     await page.getByRole('button', { name: /Account menu for/ }).waitFor({ timeout: 25000 });
-    await page.goto('http://localhost:3000/settings');
+    await page.goto(BASE + '/settings');
     await page.getByRole('button', { name: /Enable push notifications/ }).waitFor({ timeout: 20000 });
     console.log('PERMISSION', await page.evaluate(() => Notification.permission));
     await page.getByRole('button', { name: /Enable push notifications/ }).click();
-    await page.getByRole('button', { name: /Disable push notifications/ }).waitFor({ timeout: 30000 });
+    await page.getByRole('button', { name: /Disable push notifications/ }).waitFor({ timeout: 90000 });
     const subscription = await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
@@ -71,7 +72,7 @@ const TIMEOUT_MS = Number(process.env.PUSH_TIMEOUT_MS || 150000);
       console.log('NOTIFICATIONS', JSON.stringify(notifications.slice(0, 3)));
 
       // Exercise the SW notificationclick handler with the real notification object.
-      const sw = context.serviceWorkers().find((w) => w.url().includes('localhost:3000'));
+      const sw = context.serviceWorkers().find((w) => w.url().includes(new URL(BASE).host));
       let newPagePromise = context.waitForEvent('page', { timeout: 10000 }).catch(() => null);
       const clickResult = sw
         ? await sw

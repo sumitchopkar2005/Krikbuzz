@@ -36,7 +36,13 @@ interface Connection {
 const connections = new Map<string, Connection>();
 
 function wsBaseUrl(): string {
-  const api = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (configured === undefined) return 'ws://localhost:4000';
+  const api = configured.replace(/\/+$/, '');
+  if (api === '') {
+    if (typeof window === 'undefined') return '';
+    return `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}`;
+  }
   if (api.startsWith('https://')) return api.replace('https://', 'wss://');
   if (api.startsWith('http://')) return api.replace('http://', 'ws://');
   return api;

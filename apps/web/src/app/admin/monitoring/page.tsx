@@ -46,6 +46,19 @@ export default function AdminMonitoringPage() {
             <p>Provider: <strong>{ai?.provider?.provider ?? '—'}</strong></p>
             <p>Model: <strong>{ai?.provider?.model ?? '—'}</strong></p>
             <p>Configured: <strong>{ai?.provider?.configured ? 'Yes' : 'No (fallback only)'}</strong></p>
+            <p>Available: <strong>{ai?.availability?.available ? 'Yes' : `No (${ai?.availability?.reason ?? 'unknown'})`}</strong></p>
+            {ai?.availability?.cooldownUntil ? (
+              <p>Cooldown until: <strong>{ai.availability.cooldownUntil}</strong> ({ai.availability.cooldownReason})</p>
+            ) : null}
+            <p>Daily budget: <strong>{ai?.availability?.budgets?.used ?? 0} / {ai?.availability?.budgets?.limit ?? 0}</strong></p>
+            {ai?.availability?.budgets?.byFeature ? (
+              <p className="text-muted-foreground">
+                Ask {ai.availability.budgets.byFeature.ask.used}/{ai.availability.budgets.byFeature.ask.limit} · moderation{' '}
+                {ai.availability.budgets.byFeature.moderation.used}/{ai.availability.budgets.byFeature.moderation.limit} · summary{' '}
+                {ai.availability.budgets.byFeature.summary.used}/{ai.availability.budgets.byFeature.summary.limit} · commentary{' '}
+                {ai.availability.budgets.byFeature.commentary.used}/{ai.availability.budgets.byFeature.commentary.limit}
+              </p>
+            ) : null}
             <p>LLM commentary: <strong>{ai?.commentary?.llm ?? 0}</strong></p>
             <p>Fallback commentary: <strong>{ai?.commentary?.fallback ?? 0}</strong></p>
             <p>Innings summaries: <strong>{ai?.summaries ?? 0}</strong></p>
@@ -59,7 +72,9 @@ export default function AdminMonitoringPage() {
             <p>Last heartbeat: <strong>{ai?.worker?.heartbeatAt ?? '—'}</strong></p>
             <p>Commentary queue: <strong>{JSON.stringify(ai?.queues?.commentary ?? null)}</strong></p>
             <p>Summary queue: <strong>{JSON.stringify(ai?.queues?.summary ?? null)}</strong></p>
-            <p>LLM requests: <strong>{ai?.metrics?.llm_requests ?? 0}</strong> · failures: <strong>{ai?.metrics?.llm_failures ?? 0}</strong></p>
+            <p>LLM requests: <strong>{ai?.metrics?.llm_requests ?? 0}</strong> · failures: <strong>{ai?.metrics?.llm_failures ?? 0}</strong> · 429s: <strong>{ai?.metrics?.llm_429 ?? 0}</strong></p>
+            <p>Budget denials: commentary <strong>{ai?.metrics?.budget_denied_commentary ?? 0}</strong> · ask <strong>{ai?.metrics?.budget_denied_ask ?? 0}</strong> · moderation fallback <strong>{ai?.metrics?.moderation_heuristic_fallback ?? 0}</strong></p>
+            <p>Commentary batches: <strong>{ai?.metrics?.llm_commentary_batches ?? 0}</strong> · validation failures: <strong>{ai?.metrics?.summary_validation_failed ?? 0}</strong></p>
             <p>Jobs completed: <strong>{ai?.metrics?.jobs_completed ?? 0}</strong> · failed: <strong>{ai?.metrics?.jobs_failed ?? 0}</strong></p>
           </CardContent>
         </Card>

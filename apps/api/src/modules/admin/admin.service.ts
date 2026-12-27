@@ -13,7 +13,7 @@ import { writeAuditLog } from '../../services/audit';
 import { redisService } from '../../services/redis';
 import { toPlayerDto, toTeamDto } from '../matches/match.mapper';
 import { getCommentaryQueue, getSummaryQueue } from '../../services/ai-queue';
-import { getAIConfig } from '../../services/ai';
+import { getAIConfig, getAIStatus } from '../../services/ai';
 
 export interface AuditActor {
   userId: string;
@@ -530,8 +530,10 @@ export async function getAiMetrics() {
     prisma.aICommentary.count({ where: { source: 'fallback' } }),
     prisma.aIInningsSummary.count(),
   ]);
+  const status = await getAIStatus();
   return {
     provider: { provider: cfg.provider, model: cfg.model, configured: Boolean(cfg.apiKey) },
+    availability: status,
     worker: { heartbeatAt: heartbeat ?? null, online: Boolean(heartbeat && Date.now() - new Date(heartbeat).getTime() < 45_000) },
     queues: { commentary: commentaryQueue, summary: summaryQueue },
     metrics: { ...allMetrics, ...metrics },
