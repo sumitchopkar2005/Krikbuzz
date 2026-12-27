@@ -17,7 +17,7 @@
     "build:worker": "pnpm --filter @krikbuzz/worker build",
     "dev:worker": "pnpm --filter @krikbuzz/worker dev",
     "start:worker": "pnpm --filter @krikbuzz/worker start",
-    "dev": "concurrently -n api,sim,web -c blue,green,magenta \"pnpm dev:api\" \"pnpm dev:simulator\" \"pnpm dev:web\"",
+    "dev": "concurrently -n api,sim,web,worker -c blue,green,magenta,cyan \"pnpm dev:api\" \"pnpm dev:simulator\" \"pnpm dev:web\" \"pnpm dev:worker\"",
     "dev:api": "pnpm --filter @krikbuzz/api dev",
     "dev:simulator": "pnpm --filter @krikbuzz/simulator dev",
     "dev:web": "pnpm --filter @krikbuzz/web dev",

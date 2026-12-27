@@ -68,5 +68,12 @@ export async function ask(matchId: string, question: string): Promise<{ answer: 
     'If the question asks for information not listed in these facts, refuse to answer and say the information is not available in the recorded match data.',
   ].filter(Boolean).join('\n');
   const answer = await askMatch(question, facts);
+  // Entity/number grounding check: reject answers that invent numbers not in facts.
+  const allowedNumbers = new Set((facts.match(/\d+(?:\.\d+)?/g) || []).map((n) => n));
+  const answerNumbers = answer.match(/\d+(?:\.\d+)?/g) || [];
+  const invented = answerNumbers.filter((n) => !allowedNumbers.has(n));
+  if (invented.length > 0) {
+    return { answer: 'That information is not available in the recorded match data.' };
+  }
   return { answer };
 }
