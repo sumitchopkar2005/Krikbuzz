@@ -262,7 +262,12 @@ describe('simulation — scorecard reconciliation and replay', () => {
     expect(match.status).toBe('COMPLETED');
     expect(match.resultType).not.toBeNull();
     expect(match.resultSummary).toBeTruthy();
-    expect(match.winnerTeamId).not.toBeNull();
+    if (match.resultType === 'TIE') {
+      expect(match.winnerTeamId).toBeNull();
+      expect(match.resultSummary).toMatch(/tied/i);
+    } else {
+      expect(match.winnerTeamId).not.toBeNull();
+    }
     expect(match.cycles).toHaveLength(1);
     expect(match.cycles[0]!.status).toBe('COMPLETED');
     expect(match.innings).toHaveLength(2);
@@ -489,7 +494,9 @@ describe('simulation — cycles, replay continuity and restart recovery', () => 
     expect(match.status).toBe('LIVE');
     // The fresh cycle resets the score but not the sequence.
     expect(match.balls.at(-1)!.inningsNumber).toBe(1);
-    expect(match.balls.at(-1)!.scoreOvers).toBe('0.1');
+    // The delivery sequence advances on every delivery. Legal overs advance
+    // only when the first delivery is not a wide or no-ball.
+    expect(match.balls.at(-1)!.scoreOvers).toBe(newCycleStep.ball.legalBall ? '0.1' : '0.0');
 
     // Replay spans both cycles with strictly increasing sequence numbers and no gaps.
     const replay = await request(app).get('/api/matches/demo/balls?since=0');
