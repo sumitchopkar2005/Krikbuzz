@@ -69,7 +69,7 @@ test.describe('match discovery and match centre', () => {
     await tabs.getByRole('link', { name: 'Statistics' }).click();
     await expect(page).toHaveURL(/\/matches\/demo\/stats$/);
     await expect(page.getByRole('heading', { name: 'Numbers from every delivery' })).toBeVisible();
-    await expect(page.getByText('Run progression').first()).toBeVisible();
+    await expect(page.getByText('Worm chart').first()).toBeVisible();
     await expect(page.locator('.recharts-surface').first()).toBeVisible({ timeout: 15_000 });
 
     // Match info.

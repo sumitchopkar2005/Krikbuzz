@@ -68,6 +68,18 @@ export function getWsState(matchId: string): WsState {
   return connections.get(matchId)?.state ?? 'closed';
 }
 
+/**
+ * Seed the cursor from the initial REST snapshot so the first WebSocket connect
+ * does not replay the whole match history. Safe to call before subscribing
+ * and again when the snapshot refreshes.
+ */
+export function primeLastSeq(matchId: string, seq: number): void {
+  if (!Number.isFinite(seq) || seq < 0) return;
+  if (seq > getLastSeq(matchId)) setLastSeq(matchId, seq);
+  const conn = connections.get(matchId);
+  if (conn && seq > conn.lastSeq) conn.lastSeq = seq;
+}
+
 function emit(conn: Connection, event: WsEnvelope): void {
   for (const handler of conn.handlers) {
     try {

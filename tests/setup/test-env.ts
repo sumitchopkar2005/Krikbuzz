@@ -37,6 +37,14 @@ export function applyTestEnv(): string {
   delete process.env.PORT;
   process.env.WEB_ORIGIN = process.env.WEB_ORIGIN || 'http://localhost:3000';
   process.env.COOKIE_SECURE = 'false';
+  // Tests must never call a real LLM provider, even when the developer's .env has credentials.
+  // Use empty strings (not delete): dotenv with override:false will not replace existing keys.
+  process.env.AI_API_KEY = '';
+  process.env.GROQ_API_KEY = '';
+  process.env.GEMINI_API_KEY = '';
+  process.env.AI_PROVIDER = 'groq';
+  process.env.AI_MODEL = '';
+  process.env.AI_BASE_URL = '';
 
   return databaseUrl;
 }

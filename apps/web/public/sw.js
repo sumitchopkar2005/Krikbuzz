@@ -1,32 +1,97 @@
-const CACHE = 'krikbuzz-v1';
-self.addEventListener('install', () => { self.skipWaiting(); });
-self.addEventListener('activate', () => { self.clients.claim(); });
+const CACHE = 'krikbuzz-v2';
+const PRECACHE = ['/manifest.json', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(PRECACHE))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
+  );
+});
+
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  if (url.pathname.includes('/scorecard')) {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Static app shell assets: cache-first so the scorecard still boots offline.
+  if (
+    url.pathname.startsWith('/_next/static/') ||
+    url.pathname.startsWith('/logos/') ||
+    url.pathname.startsWith('/fonts/') ||
+    PRECACHE.includes(url.pathname)
+  ) {
     event.respondWith(
-      fetch(event.request)
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(request, copy));
+          }
+          return res;
+        });
+      }),
+    );
+    return;
+  }
+
+  // Pages (including the scorecard): network-first with a cached fallback.
+  if (request.mode === 'navigate' || url.pathname.includes('/scorecard')) {
+    event.respondWith(
+      fetch(request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(event.request, copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(request, copy));
+          }
           return res;
         })
-        .catch(() => caches.match(event.request)),
+        .catch(() =>
+          caches.match(request).then((cached) => cached ?? caches.match(request, { ignoreSearch: true })),
+        ),
     );
   }
 });
+
 self.addEventListener('push', (event) => {
   let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'Krikbuzz Live', body: event.data ? event.data.text() : '' }; }
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: 'Krikbuzz Live', body: event.data ? event.data.text() : '' };
+  }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Krikbuzz Live', {
-      body: data.body || '',
-      icon: '/favicon.svg',
-      data: { url: data.url || '/' },
-      tag: data.tag || undefined,
-    }),
+    self.registration
+      .showNotification(data.title || 'Krikbuzz Live', {
+        body: data.body || '',
+        icon: '/icon-192.png',
+        badge: '/favicon.svg',
+        data: { url: data.url || '/' },
+        tag: data.tag || undefined,
+      })
+      .then(() =>
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+          for (const client of clients) {
+            client.postMessage({ type: 'push-received', title: data.title || 'Krikbuzz Live', body: data.body || '', url: data.url || '/' });
+          }
+        }),
+      ),
   );
 });
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || '/';

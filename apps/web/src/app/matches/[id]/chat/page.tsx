@@ -63,15 +63,23 @@ export default function ChatPage() {
           </div>
           <div className="mt-3 flex gap-2">
             <Input value={text} onChange={(e)=>setText(e.target.value)} placeholder="Say something..." />
-            <Button onClick={() => {
-              const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-              if (!SR) return;
-              const r = new SR();
-              r.onresult = (e: any) => setText(e.results[0][0].transcript);
-              r.onend = () => setListening(false);
-              setListening(true);
-              r.start();
-            }} disabled={listening}>🎤</Button>
+            <Button
+              type="button"
+              aria-label={listening ? 'Listening for your message' : 'Dictate chat message'}
+              title="Dictate chat message"
+              onClick={() => {
+                const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+                if (!SR) return;
+                const r = new SR();
+                r.onresult = (e: any) => setText(e.results[0][0].transcript);
+                r.onend = () => setListening(false);
+                setListening(true);
+                r.start();
+              }}
+              disabled={listening}
+            >
+              🎤
+            </Button>
             <Button onClick={send} disabled={!token}>Send</Button>
           </div>
           {error ? <p className="mt-2 text-sm text-red-500">{error}</p> : null}

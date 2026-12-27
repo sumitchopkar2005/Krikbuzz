@@ -5,8 +5,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BallDto, MatchDetailDto } from '@krikbuzz/contracts';
 import { apiFetch } from './api';
 import { queryKeys } from './api-hooks';
+import { readOffline, writeOffline } from './offline-cache';
 import { useAuthStore } from './auth-store';
-import { getWsState, subscribeToMatch, type WsState } from './ws-client';
+import { getWsState, primeLastSeq, subscribeToMatch, type WsState } from './ws-client';
 
 /**
  * Live match feed abstraction.
@@ -83,10 +84,16 @@ export function useMatchFeed(matchId: string, options: { enabled?: boolean } = {
   const autoRefreshEnabled = useAuthStore((state) => state.preferences?.liveRefreshEnabled ?? true);
   const [wsState, setWsState] = React.useState<WsState>(() => getWsState(matchId));
   const lastBallSeqRef = React.useRef<number | null>(null);
+  const snapshotSeqRef = React.useRef<number | null>(null);
+  const invalidateTimerRef = React.useRef<number | null>(null);
 
   const query = useQuery({
     queryKey: queryKeys.match(matchId),
-    queryFn: () => apiFetch<MatchDetailDto>(`/api/matches/${encodeURIComponent(matchId)}`),
+    queryFn: async () => {
+      const data = await apiFetch<MatchDetailDto>(`/api/matches/${encodeURIComponent(matchId)}`);
+      writeOffline(`match:${matchId}`, data);
+      return data;
+    },
     enabled: enabled && Boolean(matchId),
     staleTime: 0,
     // WebSocket drives updates while connected. REST polling is only a fallback.
@@ -104,9 +111,35 @@ export function useMatchFeed(matchId: string, options: { enabled?: boolean } = {
     retryDelay: (attempt) => Math.min(1200 * 2 ** attempt, 5000),
   });
 
-  // Primary transport: shared WebSocket connection with ordered replay and reconnect.
+  const match = query.data;
+  const latestSeq = match?.live?.lastSeq ?? match?.lastSeq ?? null;
+  snapshotSeqRef.current = latestSeq;
+  const hasSnapshot = match !== undefined;
+
+  // Offline snapshot seeding happens after mount so the first client render matches SSR HTML.
   React.useEffect(() => {
-    if (!enabled || !matchId || typeof window === 'undefined') return undefined;
+    if (!enabled || !matchId) return;
+    const cached = readOffline<MatchDetailDto>(`match:${matchId}`);
+    if (cached) queryClient.setQueryData(queryKeys.match(matchId), (old: MatchDetailDto | undefined) => old ?? cached);
+  }, [enabled, matchId, queryClient]);
+
+  // Primary transport: shared WebSocket connection with ordered replay and reconnect.
+  // Subscribe only after the first REST snapshot so the cursor starts at its sequence
+  // and the server does not replay the whole match history.
+  React.useEffect(() => {
+    if (!enabled || !matchId || typeof window === 'undefined' || !hasSnapshot) return undefined;
+    if (snapshotSeqRef.current !== null) {
+      primeLastSeq(matchId, snapshotSeqRef.current);
+      if (lastBallSeqRef.current === null) lastBallSeqRef.current = snapshotSeqRef.current;
+    }
+    const flushInvalidations = () => {
+      invalidateTimerRef.current = null;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.match(matchId) });
+      void queryClient.invalidateQueries({ queryKey: ['scorecard', matchId] });
+      void queryClient.invalidateQueries({ queryKey: ['stats', matchId] });
+      void queryClient.invalidateQueries({ queryKey: ['commentary', matchId] });
+      void queryClient.invalidateQueries({ queryKey: ['partnerships', matchId] });
+    };
     const unsubscribe = subscribeToMatch(matchId, (event) => {
       if (event.type === 'connection') {
         setWsState((event.state as WsState) ?? 'connecting');
@@ -116,11 +149,10 @@ export function useMatchFeed(matchId: string, options: { enabled?: boolean } = {
         const seq = typeof event.seq === 'number' ? event.seq : null;
         if (seq !== null && lastBallSeqRef.current !== null && seq <= lastBallSeqRef.current) return;
         lastBallSeqRef.current = seq;
-        void queryClient.invalidateQueries({ queryKey: queryKeys.match(matchId) });
-        void queryClient.invalidateQueries({ queryKey: ['scorecard', matchId] });
-        void queryClient.invalidateQueries({ queryKey: ['stats', matchId] });
-        void queryClient.invalidateQueries({ queryKey: ['commentary', matchId] });
-        void queryClient.invalidateQueries({ queryKey: ['partnerships', matchId] });
+        // Coalesce bursts (for example a fast reconnect replay) into one refetch.
+        if (invalidateTimerRef.current === null) {
+          invalidateTimerRef.current = window.setTimeout(flushInvalidations, 200);
+        }
         return;
       }
       if (event.type === 'synced') {
@@ -134,11 +166,14 @@ export function useMatchFeed(matchId: string, options: { enabled?: boolean } = {
         void queryClient.invalidateQueries({ queryKey: ['summary', matchId] });
       }
     });
-    return unsubscribe;
-  }, [enabled, matchId, queryClient]);
-
-  const match = query.data;
-  const latestSeq = match?.live?.lastSeq ?? match?.lastSeq ?? null;
+    return () => {
+      unsubscribe();
+      if (invalidateTimerRef.current !== null) {
+        window.clearTimeout(invalidateTimerRef.current);
+        invalidateTimerRef.current = null;
+      }
+    };
+  }, [enabled, matchId, queryClient, hasSnapshot]);
   const recent = match?.live?.recentBalls;
   const latestBall = recent && recent.length > 0 ? recent[recent.length - 1] : null;
 

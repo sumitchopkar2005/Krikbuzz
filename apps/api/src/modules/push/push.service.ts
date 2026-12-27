@@ -82,12 +82,29 @@ export async function dispatchPush(
   return { sent, failed, removed };
 }
 
-export async function notifyWicket(ball: { eventType?: string; totalRuns?: number; scoreRuns?: number; scoreWickets?: number; over?: number; ballInOver?: number }, matchPublicId: string) {
-  const prefs = await prisma.notificationPreference.findMany({ where: { wickets: true }, select: { userId: true } });
-  const userIds = prefs.map((p) => p.userId);
+export async function notifyWicket(
+  ball: {
+    eventType?: string;
+    totalRuns?: number;
+    scoreRuns?: number;
+    scoreWickets?: number;
+    score?: { runs?: number; wickets?: number; overs?: string };
+    over?: number;
+    ballInOver?: number;
+  },
+  matchPublicId: string,
+) {
+  // Subscribers receive wicket pushes by default; only an explicit opt-out disables them.
+  const subs = await prisma.pushSubscription.findMany({
+    select: { userId: true, user: { select: { notificationPreference: { select: { wickets: true } } } } },
+  });
+  const userIds = [...new Set(subs.filter((s) => s.user.notificationPreference?.wickets !== false).map((s) => s.userId))];
+  const runs = ball.score?.runs ?? ball.scoreRuns ?? 0;
+  const wickets = ball.score?.wickets ?? ball.scoreWickets ?? 0;
+  const overs = ball.score?.overs ?? `${ball.over ?? 0}.${ball.ballInOver ?? 0}`;
   return dispatchPush(userIds, {
     title: 'Wicket!',
-    body: `${ball.eventType ?? 'WICKET'} · ${ball.scoreRuns ?? 0}/${ball.scoreWickets ?? 0} at ${ball.over ?? 0}.${ball.ballInOver ?? 0}`,
+    body: `${ball.eventType ?? 'WICKET'} · ${runs}/${wickets} at ${overs}`,
     url: `/matches/${matchPublicId}`,
     tag: `wicket-${matchPublicId}-${ball.over}-${ball.ballInOver}`,
   });

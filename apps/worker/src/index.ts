@@ -85,9 +85,23 @@ function fallbackCommentary(ball: any): string {
   return `${bowler} to ${batter}: ${ball.eventType} for ${ball.totalRuns} run(s). Score ${ball.scoreRuns}/${ball.scoreWickets} after ${ball.scoreOvers} overs.`;
 }
 
+let lastCommentaryLlmAt = 0;
+
 async function generateCommentary(ball: any): Promise<{ text: string; source: string }> {
   const cfg = getAIConfig();
   if (!cfg.apiKey) return { text: fallbackCommentary(ball), source: 'fallback' };
+  // Free LLM tiers have low quotas. Spend calls on key moments plus a steady
+  // sample of ordinary balls, rate-limited by time, so Ask the Match and
+  // summaries still have capacity. Everything else uses deterministic fallback.
+  const isKeyMoment = Boolean(ball.isWicket) || ball.eventType === 'FOUR' || ball.eventType === 'SIX';
+  const everyN = Math.max(1, Number(process.env.AI_COMMENTARY_EVERY_N || 20));
+  if (!isKeyMoment && Number(ball.seq) % everyN !== 0) return { text: fallbackCommentary(ball), source: 'fallback' };
+  const minIntervalMs = Math.max(0, Number(process.env.AI_MIN_INTERVAL_MS || 30000));
+  const now = Date.now();
+  if (lastCommentaryLlmAt > 0 && now - lastCommentaryLlmAt < minIntervalMs) {
+    return { text: fallbackCommentary(ball), source: 'fallback' };
+  }
+  lastCommentaryLlmAt = now;
   const facts = `Batter ${ball.batter?.fullName || ball.batterId}, bowler ${ball.bowler?.fullName || ball.bowlerId}, event ${ball.eventType}, runs ${ball.totalRuns}, wicket ${ball.isWicket}, score ${ball.scoreRuns}/${ball.scoreWickets} in ${ball.scoreOvers} overs, over ${ball.over} ball ${ball.ballInOver}.`;
   try {
     const out = await llmChat([
@@ -141,18 +155,24 @@ function fallbackSummary(facts: { team: string; totalRuns: number; wickets: numb
 async function generateSummary(facts: any): Promise<{ highlights: string[]; source: string }> {
   const cfg = getAIConfig();
   if (!cfg.apiKey) return { highlights: fallbackSummary(facts), source: 'fallback' };
-  const text = `Team ${facts.team}. Score ${facts.totalRuns}/${facts.wickets} in ${facts.overs} overs. Run rate ${facts.runRate}. Top scorer ${facts.topBatter || 'none'}. Best bowler ${facts.topBowler || 'none'}. Fours ${facts.fours}, sixes ${facts.sixes}, extras ${facts.extras}.`;
+  // Facts deliberately exclude team boundary totals and extras: models repeatedly
+  // attributed them to the top scorer. Every number in a highlight must come from here.
+  const text = `Team ${facts.team}. Score ${facts.totalRuns}/${facts.wickets} in ${facts.overs} overs. Run rate ${facts.runRate}. Top scorer ${facts.topBatter || 'none'}. Best bowler ${facts.topBowler || 'none'}.`;
   try {
     const out = await llmChat([
-      { role: 'system', content: 'You are a cricket analyst. Return JSON only with key "highlights": an array of exactly 3 concise strings. Use only the provided verified facts. Do not invent statistics.' },
+      { role: 'system', content: 'You are a cricket analyst. Return JSON only with key "highlights": an array of exactly 3 concise sentences. Use only the provided verified facts. Never add other statistics and never attribute a figure to a different person than the facts state.' },
       { role: 'user', content: text },
     ], true);
     const parsed = JSON.parse(out);
     const arr = Array.isArray(parsed) ? parsed : parsed.highlights;
-    if (Array.isArray(arr) && arr.length >= 3) {
-      return { highlights: arr.slice(0, 3).map(String), source: 'ai' };
-    }
-    throw new Error('Invalid summary shape');
+    if (!Array.isArray(arr) || arr.length < 3) throw new Error('Invalid summary shape');
+    const highlights = arr.slice(0, 3).map((item: unknown) => String(item).trim());
+    const allowedNumbers = new Set(text.match(/\d+(?:\.\d+)?/g) || []);
+    const usedNumbers = highlights.join(' ').match(/\d+(?:\.\d+)?/g) || [];
+    if (highlights.some((line: string) => !line)) throw new Error('Empty summary highlight');
+    const invented = usedNumbers.filter((n: string) => !allowedNumbers.has(n));
+    if (invented.length > 0) throw new Error(`Ungrounded summary numbers: ${invented.join(', ')}`);
+    return { highlights, source: 'ai' };
   } catch (e: any) {
     await bumpMetric('llm_failures');
     logger.warn({ err: e?.message }, 'LLM summary failed; using fallback');

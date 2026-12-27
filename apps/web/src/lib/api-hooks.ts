@@ -1,6 +1,7 @@
 'use client';
 
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import * as React from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AdminDashboardDto,
   AdminPlayerListDto,
@@ -20,6 +21,7 @@ import type {
   TeamListItemDto,
 } from '@krikbuzz/contracts';
 import { apiFetch } from './api';
+import { readOffline, writeOffline } from './offline-cache';
 
 export function buildQuery(params: Record<string, string | number | boolean | null | undefined>): string {
   const search = new URLSearchParams();
@@ -117,13 +119,26 @@ export function usePlayerQuery(id: string) {
 }
 
 export function useScorecardQuery(id: string, cycleId?: string, live = false) {
-  return useQuery({
+  const cacheKey = `scorecard:${id}:${cycleId ?? 'current'}`;
+  const queryClient = useQueryClient();
+  const query = useQuery({
     queryKey: queryKeys.scorecard(id, cycleId),
-    queryFn: () => apiFetch<ScorecardDto>(`/api/matches/${encodeURIComponent(id)}/scorecard${buildQuery({ cycleId })}`),
+    queryFn: async () => {
+      const data = await apiFetch<ScorecardDto>(`/api/matches/${encodeURIComponent(id)}/scorecard${buildQuery({ cycleId })}`);
+      writeOffline(cacheKey, data);
+      return data;
+    },
     enabled: Boolean(id),
     refetchInterval: live ? 3000 : false,
     refetchIntervalInBackground: false,
   });
+  // Seed from the offline snapshot after mount to avoid SSR hydration mismatches.
+  React.useEffect(() => {
+    if (!id) return;
+    const cached = readOffline<ScorecardDto>(cacheKey);
+    if (cached) queryClient.setQueryData(queryKeys.scorecard(id, cycleId), (old: ScorecardDto | undefined) => old ?? cached);
+  }, [id, cycleId, cacheKey, queryClient]);
+  return query;
 }
 
 export function useStatsQuery(id: string, cycleId?: string, live = false) {

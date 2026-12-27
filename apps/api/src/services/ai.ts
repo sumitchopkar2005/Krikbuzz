@@ -12,7 +12,7 @@ export function getAIConfig(): AIConfig {
     provider: process.env.AI_PROVIDER || 'groq',
     apiKey: process.env.AI_API_KEY || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || '',
     model: process.env.AI_MODEL || 'llama-3.1-8b-instant',
-    timeoutMs: Number(process.env.AI_TIMEOUT_MS || 8000),
+    timeoutMs: Number(process.env.AI_TIMEOUT_MS || 15000),
   };
 }
 
@@ -27,6 +27,19 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Pro
 }
 
 export async function llmChat(messages: { role: string; content: string }[], json = false): Promise<string> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await llmChatOnce(messages, json);
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('AI request failed');
+}
+
+async function llmChatOnce(messages: { role: string; content: string }[], json = false): Promise<string> {
   const cfg = getAIConfig();
   if (!cfg.apiKey) throw new Error('AI_NOT_CONFIGURED');
   const provider = cfg.provider.toLowerCase();

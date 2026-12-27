@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const WebSocket = require('../../apps/api/node_modules/ws');
 const http = require('http');
 const N = Number(process.argv[2] || 50);

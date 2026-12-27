@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, loginViaUi } from './helpers';
+import { ADMIN, FAN, loginViaUi } from './helpers';
 
 const SCREENSHOT_DIR = path.resolve(__dirname, '../../docs/reports/screenshots');
 
@@ -100,6 +100,51 @@ test.describe('application screenshots', () => {
     await page.goto('/admin/system');
     await expect(page.getByText('PostgreSQL').first()).toBeVisible();
     await capture(page, '16-admin-system-health-dark.png');
+
+    await page.goto('/admin/monitoring');
+    await expect(page.getByRole('heading', { name: /AI, worker and WebSocket monitoring/ })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('AI provider')).toBeVisible();
+    await capture(page, '21-admin-monitoring-dark.png');
+  });
+
+  test('phase 2/3 fan pages (desktop and mobile)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginViaUi(page, FAN.email, FAN.password);
+    await setTheme(page, 'dark');
+
+    await page.goto('/matches/demo/predictions');
+    await expect(page.getByRole('heading', { name: 'Predict next over' })).toBeVisible({ timeout: 20_000 });
+    await capture(page, '22-predictions-desktop-dark.png');
+
+    await page.goto('/matches/demo/chat');
+    await expect(page.getByRole('heading', { name: 'Match chat' })).toBeVisible();
+    await capture(page, '23-chat-desktop-dark.png');
+
+    await page.goto('/matches/demo/ask');
+    await expect(page.getByRole('heading', { name: 'Ask the match' })).toBeVisible();
+    await expect(page.getByLabel('Ask a question about this match')).toBeVisible();
+    await capture(page, '24-ask-desktop-dark.png');
+
+    await page.goto('/settings');
+    await expect(page.getByText('Wicket push notifications')).toBeVisible({ timeout: 20_000 });
+    await capture(page, '25-settings-desktop-dark.png');
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/matches/demo/predictions');
+    await expect(page.getByRole('heading', { name: 'Predict next over' })).toBeVisible({ timeout: 20_000 });
+    await capture(page, '26-mobile-predictions-dark.png');
+
+    await page.goto('/matches/demo/chat');
+    await expect(page.getByRole('heading', { name: 'Match chat' })).toBeVisible();
+    await capture(page, '27-mobile-chat-dark.png');
+
+    await page.goto('/matches/demo/ask');
+    await expect(page.getByRole('heading', { name: 'Ask the match' })).toBeVisible();
+    await capture(page, '28-mobile-ask-dark.png');
+
+    await page.goto('/matches/demo/stats');
+    await expect(page.locator('.recharts-surface').first()).toBeVisible({ timeout: 15_000 });
+    await capture(page, '29-mobile-stats-dark.png');
   });
 
   test('mobile pages and navigation', async ({ page }) => {

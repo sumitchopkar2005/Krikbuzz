@@ -36,10 +36,9 @@ export function createApp(): Express {
   );
 
   const allowedOrigins = new Set<string>([env.WEB_ORIGIN]);
-  if (!isProduction) {
-    allowedOrigins.add('http://localhost:3000');
-    allowedOrigins.add('http://127.0.0.1:3000');
-  }
+  // The local demo is always reachable through localhost and 127.0.0.1.
+  allowedOrigins.add('http://localhost:3000');
+  allowedOrigins.add('http://127.0.0.1:3000');
   app.use(
     cors({
       origin: (origin, callback) => {

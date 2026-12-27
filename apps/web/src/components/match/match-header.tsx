@@ -23,8 +23,8 @@ function TeamBlock({ team, match, align }: { team: TeamDto; match: MatchDetailDt
       <div className={cn('flex min-w-0 items-center gap-2 sm:gap-3', align === 'right' && 'flex-row-reverse')}>
         <TeamCrest team={team} size="xl" className="bg-navy-800 ring-white/15" />
         <div className="min-w-0">
-          <p className="truncate font-display text-sm font-bold leading-tight text-white sm:text-xl">{team.name}</p>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <p className="hidden truncate font-display text-sm font-bold leading-tight text-white sm:block sm:text-xl">{team.name}</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-300 sm:text-[11px] sm:text-slate-400">
             {team.shortName}
             {isBatting ? <span className="ml-2 text-pitch-300">Batting</span> : null}
           </p>
