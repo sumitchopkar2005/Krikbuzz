@@ -1,147 +1,139 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a production-style live cricket scoring, prediction, chat and AI assistant platform. It combines a Next.js frontend, two Express API replicas, PostgreSQL, Redis, BullMQ AI workers, a continuous simulator, Web Push, PWA offline support and voice Ask the Match.
+<img src="apps/web/public/icon-192.png" width="72" align="right" alt="Krikbuzz Live">
 
-## Live application
+Follow simulated T20 cricket ball by ball. Predict the next over, chat with other fans and ask an AI-assisted match centre about recorded play.
 
-The old tunnel is offline. See [deployment and verification](docs/RELEASE.md).
+[![CI](https://github.com/sumitchopkar2005/Krikbuzz/actions/workflows/ci.yml/badge.svg)](https://github.com/sumitchopkar2005/Krikbuzz/actions/workflows/ci.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
-- API base: same origin, under `/api`
-- Permanent demo match: `demo` (always available)
+**[Open app](https://krikbuzz-live-delta-bice.vercel.app/) · [Watch demo](https://krikbuzz-live-delta-bice.vercel.app/matches/demo) · [Admin panel](https://krikbuzz-live-delta-bice.vercel.app/admin) · [Repository](https://github.com/sumitchopkar2005/Krikbuzz)**
 
-## Features
+[API explorer](https://krikbuzz-api-2dsv.onrender.com/api/docs/) · [Health](https://krikbuzz-api-2dsv.onrender.com/api/health) · [Readiness](https://krikbuzz-api-2dsv.onrender.com/api/ready) · [Backend origin](https://krikbuzz-api-2dsv.onrender.com) (root returns 404)
 
-- Live match centre with score, balls, commentary, scorecard, stats, info and chat.
-- Real-time fan-out across two API instances with ordered reconnect replay.
-- Predictions with locking, scoring and leaderboard.
-- Real-time chat with distributed rate limiting and AI moderation.
-- AI commentary, grounded Ask the Match and three-highlight innings summaries.
-- Admin dashboard, monitoring, players, teams, matches, simulator and audit logs.
-- Web Push for natural wickets, installable PWA with offline scorecard and voice Ask the Match.
+## Follow one over
+
+A missed wide changes the total and can change a prediction's outcome without advancing the legal ball count. Krikbuzz stores a sequence number for every delivery. A reconnecting browser recovers the gap from the same records used for scoring, predictions and answers. The always-running demo cycles through synthetic matches without an external sports feed.
+
+| Live match | Predictions and leaderboard |
+|---|---|
+| [![Live scoreboard](docs/screenshots/desktop/04-match-live-dark.png)](docs/screenshots/desktop/04-match-live-dark.png) | [![Over prediction panel](docs/screenshots/features/22-predictions-desktop-dark.png)](docs/screenshots/features/22-predictions-desktop-dark.png) |
+| **Admin overview** | **Mobile chat** |
+| ![Dashboard](docs/screenshots/admin/12-admin-dashboard-dark.png) | <img src="docs/screenshots/mobile/27-mobile-chat-dark.png" width="160" alt="Fan chat"> |
+
+[Explore all 29 screenshots](docs/USER_GUIDE.md)
+
+| Panel | Capabilities |
+|---|---|
+| Guest | Browse matches, teams and players. Follow innings transitions, scorecards, commentary, partnerships and win estimates. |
+| Fan | Register, predict before an over starts, track rank, history, accuracy and streaks, chat, report abuse and ask about play. |
+| Admin | Schedule and abandon fixtures, manage teams and players, advance play, search users, moderate reports and inspect audit logs, AI, queues, analytics and socket health. |
+
+Asynchronous AI commentary, three-highlight summaries and moderated chat have deterministic fallback paths. Voice input, spoken answers, wicket push and offline scorecards depend on browser support.
 
 ## Architecture
 
-```text
-Browser
-  -> Nginx (same origin :80/:443)
-       -> Next.js web
-       -> API replica 1 / API replica 2 (least_conn)
-            -> PostgreSQL
-            -> Redis (pub/sub, queues, counters)
-            -> BullMQ AI worker
-Simulator -> PostgreSQL transaction + outbox -> Redis pub/sub -> WebSocket clients
+```mermaid
+flowchart LR
+  Fan[Browser] --> Web[Next.js on Vercel]
+  Web -->|Auth rewrite| API[Express on Render]
+  Fan -->|REST and WSS| API
+  API --> DB[(PostgreSQL)]
+  Sim[Simulator] --> DB
+  Sim --> R[(Redis Pub/Sub)]
+  R --> API
+  API --> Q[BullMQ on Redis]
+  Q --> Worker[AI worker]
+  Worker --> DB
+  Worker --> Gemini
+  API --> Gemini
+  API --> Push[Web Push service]
+  Push --> Fan
 ```
 
-Key design points:
+One Render service shares resources across one API, simulator and worker. Local Docker Compose runs two API replicas behind Nginx. Redis distributes live updates. PostgreSQL retains deliveries and a transactional outbox for recovery.
 
-- Same-origin production topology: Nginx serves the frontend and proxies `/api` and `/ws`.
-- WebSocket connections are balanced across `api-1` and `api-2`.
-- Live balls are published after the database transaction commits.
-- Reconnect uses `since=<lastSeq>` and ordered replay from PostgreSQL.
-- Commentary and summary work runs in BullMQ workers after delivery commit.
+| Technology | Responsibility |
+|---|---|
+| Next.js, React, TypeScript, Tailwind CSS | Responsive fan and admin pages |
+| Node.js, Express, WebSockets | HTTP contracts, role checks and ordered streams |
+| PostgreSQL, Prisma ORM | Constraints and transactional scoring |
+| Redis, BullMQ, Gemini | Pub/Sub, shared limits, queued generation and model calls |
+| Docker, Docker Compose, Nginx | Container orchestration and least-connections routing |
+| GitHub Actions, Vitest, Playwright | Builds, domain, integration, contract and browser checks |
+| Vercel, Render | Frontend and backend hosting |
 
-## Technology stack
+## Run locally
 
-- Frontend: Next.js 15, React 19, TypeScript, Tailwind CSS, Zustand, TanStack Query
-- API: Express, TypeScript, Prisma, Zod, BullMQ
-- Database: PostgreSQL
-- Cache/queues/realtime: Redis
-- AI: configurable provider/model, set your provider and authorised model explicitly
-- Infrastructure: Docker Compose, Nginx, Caddy for HTTPS
-- Tests: Vitest, Playwright, custom WebSocket load scripts
+Install Git and start Docker Desktop with Linux containers and Compose v2.
 
-## Local setup
-
-```bash
-cp .env.example .env  # or edit the existing .env
-pnpm install
-docker compose up -d postgres redis
-pnpm build:packages
-pnpm db:migrate
-pnpm db:seed
-pnpm dev
+```sh
+git clone https://github.com/sumitchopkar2005/Krikbuzz.git
+cd Krikbuzz
+cp .env.example .env
 ```
 
-Local services:
+PowerShell users can use `Copy-Item .env.example .env`. Edit the private copy before starting. See the [full configuration guide](docs/DEPLOYMENT.md).
 
-- Web: http://localhost:3000
-- API through Nginx: http://localhost:4000
-- Direct API replicas: http://localhost:4001 and http://localhost:4002 (if exposed)
+| Variable | Need | Safe example and purpose |
+|---|---|---|
+| `WEB_ORIGIN` | Required | `http://localhost:4000` for trusted requests |
+| `NEXT_PUBLIC_API_URL` | Build setting | Leave empty for gateway routing |
+| `JWT_SECRET` | Required | `<random-32-or-more-characters>` for signing |
+| `POSTGRES_PASSWORD` | Required | `<unique-local-value>` for storage |
+| `SEED_ADMIN_PASSWORD`, `SEED_FAN_PASSWORD` | Initial seed | `<distinct-private-values>` |
+| `AI_API_KEY`, `VAPID_PRIVATE_KEY` | Optional | Server-only model and push secrets |
 
-## Docker
-
-Use WEB_ORIGIN=http://localhost:4000, NEXT_PUBLIC_API_URL= and NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS=false for gateway builds. Set unique credentials before first seed.
-
-```bash
+```sh
+docker compose config --quiet
 docker compose up -d --build
-docker compose ps
-curl http://localhost:4000/api/health
+docker compose ps -a
+docker compose logs migrate
 curl http://localhost:4000/api/ready
 ```
 
-The `demo` match is seeded and preserved across restarts.
+The migration container runs Prisma migrations and seeding. Wait for its successful exit. Open [the gateway](http://localhost:4000/matches/demo) for UI and API. Next also listens on port 3000. Use the gateway for same-origin builds. Inspect `docker compose logs --tail=80 api-1 simulator worker` for startup issues. Restart with `docker compose restart api-1` or stop with `docker compose down` and resume with `docker compose up -d`.
 
-## Environment variables
+## Repository
 
-Important variables:
+| Directory | Contents |
+|---|---|
+| [apps/web](apps/web) | UI, socket client and service worker |
+| [apps/api](apps/api) | Express, sessions and event delivery |
+| [apps/simulator](apps/simulator) | Leader election and match progression |
+| [apps/worker](apps/worker) | Background AI processing |
+| [packages](packages) | Contracts, database, cricket engine, shared utilities and config |
+| [infrastructure](infrastructure) | Images and gateway |
+| [tests](tests) | Test suites and operational probes |
+| [docs](docs) | Guides and evidence |
 
-| Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string |
-| `REDIS_URL` | Redis connection string |
-| `JWT_SECRET` | JWT signing secret |
-| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | Seeded administrator |
-| `SEED_FAN_EMAIL` / `SEED_FAN_PASSWORD` | Seeded fan account |
-| `WEB_ORIGIN` | Trusted web origin for cookie auth |
-| `NEXT_PUBLIC_API_URL` | Empty for same-origin production |
-| `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS` | Show demo credentials on login |
-| `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL`, `AI_API_KEY` | AI provider configuration |
-| `AI_DAILY_*_BUDGET` | Feature-specific daily AI budgets |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push keys |
+## Core contracts
 
-## API and WebSocket
+| HTTP | Access |
+|---|---|
+| `GET /api/health`, `GET /api/matches` | Public |
+| `POST /api/auth/signup`, `POST /api/auth/login` | Public session entry |
+| `GET /api/matches/:id/balls?since=0`, `GET /api/matches/:id/leaderboard` | Public |
+| `POST /api/matches/:id/predictions`, `POST /api/matches/:id/chat`, `POST /api/matches/:id/ask` | Bearer token |
+| `POST /api/matches/:id/simulate` | Admin bearer token |
 
-- Health: `GET /api/health`
-- Readiness: `GET /api/ready`
-- AI status: `GET /api/ai/status`
-- Match centre: `/api/matches/:publicId`
-- WebSocket: `/ws?matchId=demo&since=<seq>`
+Connect to `wss://krikbuzz-api-2dsv.onrender.com/ws?matchId=demo&since=0`. Track consecutive `ball` events and reconnect from the last applied sequence. Chat and commentary events never advance it.
 
-WebSocket messages include `synced`, `ball`, `commentary.created`, `innings.summary`, `chat` and `leaderboard.updated`.
+## Evidence and guides
 
-## AI grounding
+[CI on 86dffb3](https://github.com/sumitchopkar2005/Krikbuzz/actions/runs/52112104643) passed lint with 88 warnings, typecheck, production builds, 108 Vitest checks and 33 Chromium tests. Earlier local testing delivered 1,500 of 1,500 messages to 50 clients with 246 ms p95 and replayed 30 balls. Concurrent workloads also produced latency failures. Public verification covered a single browser. Physical voice, notification clicks and sustained model coverage remain open.
 
-AI summaries use only verified innings facts:
-
-- team, score, overs, run rate
-- top scorer and runs
-- best bowler and figures
-
-The semantic validator rejects:
-
-- team-only statistics such as fours, sixes, boundaries or extras
-- numbers not present in the facts
-- score fractions that do not match the supplied score or bowler figures
-- batting figures attributed to the bowler, or bowling figures attributed to the batter
-- run rates that differ from the fact
-
-Ask accepts supported questions and selects complete verified sentences. Summary lines must match the supplied team, batter and bowler choices.
-
-## Prediction scoring
-
-- The first delivery locks the over, including a wide or no-ball. A fan gets one pick per cycle, innings and over.
-- Exact, adjacent and opposite buckets earn 10, 3 and 0 points respectively. Incomplete overs are cancelled.
-
-## Verification
-
-Run pnpm test with TEST_DATABASE_URL pointing at a disposable database. Its tables are cleared.
-Run pnpm typecheck, pnpm lint, pnpm build and pnpm audit --prod.
-Set E2E_BASE_URL and E2E_ADMIN_PASSWORD / E2E_FAN_PASSWORD for pnpm test:e2e.
-Use BASE_URL=https://your-host node tests/load/ws-distributed.cjs 50 60000 from a clock-synchronised client.
-
-See the [current evidence and limitations](docs/reports/final-assessment-report.md), [deployment guide](docs/RELEASE.md), [database design](docs/database-design.md) and [architecture](docs/architecture/system-architecture.md).
-
-## Screenshots
-
-![Match centre](docs/reports/screenshots/04-match-live-dark.png)
-![Mobile predictions](docs/reports/screenshots/26-mobile-predictions-dark.png)
+| Guide | Scope |
+|---|---|
+| [USER GUIDE](docs/USER_GUIDE.md) | Fan and admin workflows |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | Delivery and recovery diagrams |
+| [API REFERENCE](docs/API_REFERENCE.md) | HTTP and WebSockets |
+| [DATABASE DESIGN](docs/DATABASE_DESIGN.md) | Entities and constraints |
+| [AI SYSTEM](docs/AI_SYSTEM.md) | Grounding and quotas |
+| [DEPLOYMENT](docs/DEPLOYMENT.md) | Docker, Vercel and Render |
+| [SECURITY](docs/SECURITY.md) | Sessions and trust boundaries |
+| [TESTING](docs/TESTING.md) | Reproduction and evidence |
+| [SCALABILITY](docs/SCALABILITY.md) | Load results and bottlenecks |
+| [REQUIREMENTS](docs/REQUIREMENTS.md) | Assessment traceability |
+| [LIMITATIONS](docs/LIMITATIONS.md) | Risks and mitigations |

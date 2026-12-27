@@ -7,7 +7,7 @@
 // - `Match.publicId` is stable forever. Each simulated match *cycle* has its own
 //   MatchCycle row and ID, so repeated demo matches never collide.
 // - `Ball.seq` is unique per Match and increases across all cycles of that match.
-//   The sequence is never reset when a new cycle starts (see docs/architecture/cricket-engine.md).
+//   The sequence is never reset when a new cycle starts (see docs/ARCHITECTURE.md).
 
 generator client {
   provider = "prisma-client-js"

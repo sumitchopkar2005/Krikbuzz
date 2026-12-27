@@ -3,7 +3,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN, FAN, loginViaUi } from './helpers';
 
-const SCREENSHOT_DIR = path.resolve(__dirname, '../../docs/reports/screenshots');
+const SCREENSHOT_DIR = path.resolve(__dirname, '../../docs/screenshots');
 
 test.beforeAll(() => {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -23,7 +23,11 @@ async function capture(page: Page, name: string, fullPage = true): Promise<void>
   // Give fonts, charts and fade-in transitions a moment to settle before the screenshot.
   await page.waitForTimeout(700);
   await expect(page.locator('main')).toBeVisible();
-  await page.screenshot({ path: path.join(SCREENSHOT_DIR, name), fullPage, animations: 'disabled' });
+  const group = name.includes('mobile') ? 'mobile' : name.includes('admin') ? 'admin'
+    : name.includes('desktop') ? 'features' : 'desktop';
+  const directory = path.join(SCREENSHOT_DIR, group);
+  fs.mkdirSync(directory, { recursive: true });
+  await page.screenshot({ path: path.join(directory, name), fullPage, animations: 'disabled' });
 }
 
 test.describe('application screenshots', () => {

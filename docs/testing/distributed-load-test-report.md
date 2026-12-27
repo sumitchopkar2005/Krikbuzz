@@ -1,4 +1,6 @@
-# WebSocket evidence ? 27 December 2026
+# WebSocket evidence — 27 December 2026
+
+> Historical evidence recorded in `dd98808`. The exact pre-commit working tree was not independently fingerprinted. See [current checks](../TESTING.md).
 
 The previous public hostname failed DNS resolution. No public latency certification is available. All results below are local. No previous assessment run is counted.
 
@@ -23,7 +25,7 @@ Each row had all clients connected and synchronised. Missing, globally missed, d
 
 ## Interpretation
 
-The 75-second test covered sequences 378?407. The harness reads lower and upper sequence watermarks after client sync and obtains the interval independently from the stored replay API. It waits for the deadline, compares each socket and reconnects one client. It exits nonzero on an empty interval, missing records or timestamps, negative latency, failed synchronisation, gaps, duplicates, ordering errors, maximum latency at least 1,000 ms or a measured interval over three seconds.
+The 75-second test covered sequences 378–407. The harness reads lower and upper sequence watermarks after client sync and obtains the interval independently from the stored replay API. It waits for the deadline, compares each socket and reconnects one client. It exits nonzero on an empty interval, missing records or timestamps, negative latency, failed synchronisation, gaps, duplicates, ordering errors, maximum latency at least 1,000 ms or a measured interval over three seconds.
 
 Latency starts at the persisted delivery timestamp, which precedes transaction commit. It includes database work and is not an exact commit timestamp. Simulator cadence excludes initial and final partial intervals. The largest tested run is short, not a multi-hour soak. Concurrent load showed meaningful tail risk.
 
@@ -31,8 +33,8 @@ At one mixed build/load sample the application container used 332.06% CPU and 94
 
 ## Reproduction
 
-Run BASE_URL=https://your-authorised-host node tests/load/ws-distributed.cjs 50 75000 with the locked dependencies installed. Use a client with a synchronised clock and reserve an independent host. Collect container statistics throughout the run. Keep failed runs. Verify the public URL, WSS, reconnect and a sustained soak before sign-off.
+Run `BASE_URL=http://localhost:4000 node tests/load/ws-distributed.cjs 50 75000` with the locked dependencies installed. Use a client with a synchronised clock and reserve an independent host. Collect container statistics throughout the run. Keep failed runs. Verify the public URL, WSS, reconnect and a sustained soak before sign-off.
 
 ## Fault checks
 
-The actual public harness invocation failed before connecting with DNS ENOTFOUND and exit status 1. After an isolated API restart, a client replayed 536 through 539 from cursor 535. During the initial Redis pause the longest observed interval was 5,713 ms. After the simulator publish timeout change a second pause preserved sequences 477 through 484 at intervals of 2,493?2,507 ms. Readiness went from not_ready to ready and zero unpublished rows remained. No socket latency guarantee is made during outages.
+The actual public harness invocation failed before connecting with DNS ENOTFOUND and exit status 1. After an isolated API restart, a client replayed 536 through 539 from cursor 535. During the initial Redis pause the longest observed interval was 5,713 ms. After the simulator publish timeout change a second pause preserved sequences 477 through 484 at intervals of 2,493–2,507 ms. Readiness went from not_ready to ready and zero unpublished rows remained. No socket latency guarantee is made during outages.
