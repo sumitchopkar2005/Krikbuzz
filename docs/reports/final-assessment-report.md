@@ -6,7 +6,7 @@ https://students-launches-accordance-matched.trycloudflare.com
 
 ## Latest Git commit
 
-`860ccbc` in the working tree (AI governance, grounding, deployment, documentation). Commit the working tree before submission.
+`git rev-parse --short HEAD` in the working tree (AI governance, grounding, deployment, documentation). Commit the working tree before submission.
 
 ## Complete requirements matrix
 
